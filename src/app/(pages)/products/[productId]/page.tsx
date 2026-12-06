@@ -1,11 +1,18 @@
 import React from "react"
-import { Star, StarHalf, Truck, RotateCcw, ShieldCheck, CheckCircle2, ArrowLeft, Zap, Sparkles } from "lucide-react"
+import type { Metadata } from "next"
 import Link from "next/link"
-
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  RotateCcw,
+  ShieldCheck,
+  Star,
+  StarHalf,
+  Truck,
+} from "lucide-react"
 import { getProducts, getSpecificProduct } from "@/services/productServices"
 import { ProductI } from "@/interfaces/product"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import {
   Breadcrumb,
@@ -15,84 +22,197 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
-
 import ProductCard from "@/components/products/ProductCard"
 import ProductImageGallery from "@/components/products/ProductImageGallery"
 import ProductInteractiveActions from "@/components/products/ProductInteractiveActions"
 import ProductDetailsTabs from "@/components/products/ProductDetailsTabs"
+import {
+  getDiscountPercent,
+  getEffectivePrice,
+  hasValidDiscount,
+  isFashionCategory,
+} from "@/lib/pricing"
+import {
+  formatLocalizedPrice,
+  localizePath,
+  translateCategoryName,
+} from "@/i18n/config"
+import {
+  localizeBrandName,
+  localizeProductDescription,
+  localizeProductTitle,
+} from "@/i18n/catalog-localization"
+import { buildPageMetadata, getServerTranslations } from "@/i18n/server"
 
 export const dynamic = "force-dynamic"
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ productId: string }>
+}): Promise<Metadata> {
+  const [{ locale, dict }, { productId }] = await Promise.all([
+    getServerTranslations(),
+    params,
+  ])
+  const data = await getSpecificProduct(productId).catch(() => null)
+  const product: ProductI | null = data?.data || null
+  if (!product) {
+    return { title: dict.product.notFoundTitle }
+  }
+  const localizedTitle = localizeProductTitle(product, locale)
+  const localizedDescription = localizeProductDescription(product, locale)
+  const baseMeta = await buildPageMetadata({
+    path: `/products/${productId}`,
+    title: localizedTitle,
+    description:
+      localizedDescription.slice(0, 155) || `${localizedTitle} — NEXORA`,
+    locale,
+  })
+  return {
+    ...baseMeta,
+    openGraph: {
+      ...baseMeta.openGraph,
+      images: product.imageCover ? [{ url: product.imageCover }] : undefined,
+    },
+  }
+}
 
 export default async function ProductDetails({
   params,
 }: {
   params: Promise<{ productId: string }>
 }) {
-  const { productId } = await params
-
+  const [{ locale, dict }, { productId }] = await Promise.all([
+    getServerTranslations(),
+    params,
+  ])
   const data = await getSpecificProduct(productId).catch(() => null)
   const productData: ProductI | null = data?.data || null
 
   if (!productData) {
     return (
-      <main className="min-h-[70vh] flex flex-col items-center justify-center p-8 bg-background text-foreground text-center">
-        <div className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mb-4 text-muted-foreground">
-          <Truck className="w-8 h-8" />
+      <main className="min-h-[75vh] flex items-center justify-center p-8 bg-background text-foreground">
+        <div className="max-w-md w-full border border-border bg-card p-10 text-center space-y-5">
+          <p className="type-eyebrow text-brass">{dict.product.notFoundTitle}</p>
+          <h1 className="type-h1">{dict.product.notFoundTitle}</h1>
+          <p className="type-body text-muted-foreground">
+            {dict.product.notFoundSubtitle}
+          </p>
+          <Button
+            asChild
+            variant="outline"
+            className="rounded-[2px] h-11 px-6 type-button cursor-pointer"
+          >
+            <Link
+              href={localizePath("/products", locale)}
+              className="inline-flex items-center gap-2"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
+              <span>{dict.common.exploreCatalog}</span>
+            </Link>
+          </Button>
         </div>
-        <h1 className="text-2xl font-bold tracking-tight mb-2">Product Not Found</h1>
-        <p className="text-sm text-muted-foreground mb-6 max-w-sm">
-          The product you are looking for may have been retired or does not exist.
-        </p>
-        <Button asChild variant="outline" className="rounded-full px-6 cursor-pointer">
-          <Link href="/products" className="inline-flex items-center gap-2">
-            <ArrowLeft className="w-4 h-4" />
-            Back to Catalog
-          </Link>
-        </Button>
       </main>
     )
   }
 
   const allProductsData = await getProducts().catch(() => ({ data: [] }))
-  const allProducts: ProductI[] = allProductsData?.data || []
+  const allProducts: ProductI[] = Array.isArray(allProductsData?.data)
+    ? allProductsData.data
+    : []
   const relatedProducts = allProducts
-    .filter((p) => p.category?._id === productData.category?._id && p._id !== productData._id)
+    .filter(
+      (p) => p.category?._id === productData.category?._id && p._id !== productData._id
+    )
     .slice(0, 4)
 
-  const renderStars = (rating: number = 0) => {
+  const discounted = hasValidDiscount(productData.price, productData.priceAfterDiscount)
+  const effectivePrice = getEffectivePrice(productData)
+  const discountPct = getDiscountPercent(
+    productData.price,
+    productData.priceAfterDiscount
+  )
+  const fashion = isFashionCategory(productData.category?.name)
+  const isOutOfStock = (productData.quantity ?? 0) <= 0
+  const localizedCatName = translateCategoryName(productData.category?.name, locale)
+  const localizedTitle = localizeProductTitle(productData, locale)
+  const localizedDescription = localizeProductDescription(productData, locale)
+  const localizedBrandName = localizeBrandName(productData.brand?.name, locale)
+
+  const images = [
+    productData.imageCover,
+    ...(productData.images || []).filter(
+      (img) => img && img !== productData.imageCover
+    ),
+  ].filter(Boolean)
+
+  const renderStars = (rating = 0) => {
     return [...Array(5)].map((_, index) => {
       const starValue = index + 1
       if (rating >= starValue) {
-        return <Star key={index} className="w-4 h-4 text-amber-500 fill-amber-500" />
-      } else if (rating >= starValue - 0.5) {
-        return <StarHalf key={index} className="w-4 h-4 text-amber-500 fill-amber-500" />
-      } else {
-        return <Star key={index} className="w-4 h-4 text-muted-foreground/30" />
+        return <Star key={index} className="w-3.5 h-3.5 text-brass fill-brass" />
       }
+      if (rating >= starValue - 0.5) {
+        return (
+          <StarHalf
+            key={index}
+            className="w-3.5 h-3.5 text-brass fill-brass rtl:-scale-x-100"
+          />
+        )
+      }
+      return <Star key={index} className="w-3.5 h-3.5 text-muted-foreground/30" />
     })
   }
 
-  const images =
-    productData.images && productData.images.length > 0
-      ? productData.images
-      : [productData.imageCover]
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: localizedTitle,
+    image: images,
+    description: localizedDescription,
+    sku: productData._id,
+    brand: productData.brand?.name
+      ? { "@type": "Brand", name: localizedBrandName }
+      : undefined,
+    offers: {
+      "@type": "Offer",
+      priceCurrency: "EGP",
+      price: effectivePrice,
+      availability:
+        productData.quantity > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+    },
+  }
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors duration-200 pb-20">
-      {/* Breadcrumb Header Bar */}
-      <div className="border-b border-border bg-card/60 backdrop-blur-md py-4">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
+    <div className="min-h-screen bg-background text-foreground pb-24">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      {/* Breadcrumb Bar */}
+      <div className="border-b border-border bg-card/50 py-3.5">
+        <div className="editorial-container">
           <Breadcrumb>
-            <BreadcrumbList className="text-xs sm:text-sm">
+            <BreadcrumbList className="type-label">
               <BreadcrumbItem>
-                <BreadcrumbLink href="/" className="hover:text-primary transition-colors">
-                  Home
+                <BreadcrumbLink
+                  href={localizePath("/", locale)}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {dict.common.home}
                 </BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbLink href="/products" className="hover:text-primary transition-colors">
-                  Products
+                <BreadcrumbLink
+                  href={localizePath("/products", locale)}
+                  className="hover:text-foreground transition-colors"
+                >
+                  {dict.product.catalogBreadcrumb}
                 </BreadcrumbLink>
               </BreadcrumbItem>
               {productData.category && (
@@ -100,18 +220,21 @@ export default async function ProductDetails({
                   <BreadcrumbSeparator />
                   <BreadcrumbItem>
                     <BreadcrumbLink
-                      href={`/categories/${productData.category._id}`}
-                      className="hover:text-primary transition-colors"
+                      href={localizePath(
+                        `/categories/${productData.category._id}`,
+                        locale
+                      )}
+                      className="hover:text-foreground transition-colors"
                     >
-                      {productData.category.name}
+                      {localizedCatName}
                     </BreadcrumbLink>
                   </BreadcrumbItem>
                 </>
               )}
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbPage className="font-semibold text-foreground line-clamp-1 max-w-[200px] sm:max-w-md">
-                  {productData.title}
+                <BreadcrumbPage className="text-foreground font-medium line-clamp-1 max-w-[180px] sm:max-w-md">
+                  {localizedTitle}
                 </BreadcrumbPage>
               </BreadcrumbItem>
             </BreadcrumbList>
@@ -119,165 +242,195 @@ export default async function ProductDetails({
         </div>
       </div>
 
-      {/* Main Showcase Layout */}
-      <main className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl py-10">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 items-start">
-          {/* Left Column: Interactive Image Gallery */}
-          <div className="w-full">
-            <ProductImageGallery images={images} title={productData.title} />
+      {/* Main 12-Col Showcase */}
+      <main className="editorial-container pt-8 sm:pt-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+          {/* Gallery (7 cols) */}
+          <div className="lg:col-span-7">
+            <ProductImageGallery
+              images={images}
+              title={localizedTitle}
+              isFashion={fashion}
+            />
           </div>
 
-          {/* Right Column: Information & Actions */}
-          <div className="space-y-6">
-            {/* Brand & Category Header Tags */}
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Sticky Product Dossier (5 cols) */}
+          <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6 text-start">
+            {/* Brand & Department Eyebrows */}
+            <div className="flex flex-wrap items-center gap-2.5 type-eyebrow">
               {productData.brand?.name && (
-                <Link href={`/brands/${productData.brand._id}`}>
-                  <Badge
-                    variant="outline"
-                    className="px-3 py-1 font-bold text-xs uppercase tracking-wider text-primary border-primary/30 bg-primary/5 rounded-full hover:bg-primary/10 transition-colors"
-                  >
-                    {productData.brand.name}
-                  </Badge>
+                <Link
+                  href={localizePath(`/brands/${productData.brand._id}`, locale)}
+                  className="px-2.5 py-1 border border-border bg-card text-brass hover:border-foreground transition-colors"
+                >
+                  {localizedBrandName}
                 </Link>
               )}
-
               {productData.category?.name && (
-                <Link href={`/categories/${productData.category._id}`}>
-                  <Badge
-                    variant="secondary"
-                    className="px-3 py-1 font-semibold text-xs rounded-full hover:bg-secondary/80 transition-colors"
-                  >
-                    {productData.category.name}
-                  </Badge>
+                <Link
+                  href={localizePath(
+                    `/categories/${productData.category._id}`,
+                    locale
+                  )}
+                  className="px-2.5 py-1 border border-border bg-muted/40 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {localizedCatName}
                 </Link>
               )}
-
-              {productData.ratingsAverage >= 4.5 && (
-                <Badge className="px-3 py-1 text-xs font-bold rounded-full bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400 gap-1">
-                  <Sparkles className="w-3 h-3 fill-amber-500" />
-                  Top Rated
-                </Badge>
+              {discounted && (
+                <span className="px-2.5 py-1 bg-destructive-surface text-destructive-foreground">
+                  {dict.common.saveBadge} <bdi dir="ltr">{discountPct}%</bdi>
+                </span>
               )}
             </div>
 
-            {/* Title */}
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
-              {productData.title}
-            </h1>
+            {/* Localized Product Title */}
+            <h1 className="type-h1 text-foreground">{localizedTitle}</h1>
 
-            {/* Rating & Sold Metrics */}
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                <div className="flex items-center gap-0.5">{renderStars(productData.ratingsAverage)}</div>
-                <span className="font-bold text-foreground">{productData.ratingsAverage}</span>
-                <span className="text-muted-foreground text-xs whitespace-nowrap">({productData.ratingsQuantity} reviews)</span>
-              </div>
-              <span className="text-muted-foreground/40">•</span>
-              <span className="text-xs font-medium text-muted-foreground whitespace-nowrap shrink-0">
-                <strong className="text-foreground">{productData.sold}</strong> items delivered
+            {/* Rating & Delivery Telemetry */}
+            <div className="flex flex-wrap items-center gap-4 type-caption text-muted-foreground pb-4 border-b border-border">
+              {(productData.ratingsAverage ?? 0) > 0 ? (
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-0.5">
+                    {renderStars(productData.ratingsAverage)}
+                  </div>
+                  <span className="text-foreground font-semibold tabular-nums">
+                    {productData.ratingsAverage.toFixed(1)}
+                  </span>
+                  <span className="tabular-nums">
+                    ({productData.ratingsQuantity} {dict.product.reviewsSuffix})
+                  </span>
+                </div>
+              ) : (
+                <span className="type-eyebrow text-brass">
+                  {dict.product.newArrival}
+                </span>
+              )}
+
+              <span className="text-border">|</span>
+
+              <span className="tabular-nums">
+                <strong className="text-foreground">{productData.sold || 0}</strong>{" "}
+                {dict.product.deliveredSuffix}
               </span>
             </div>
 
-            <Separator />
-
-            {/* Price Showcase */}
-            <div className="bg-card/50 border border-border/80 rounded-2xl p-5 shadow-xs">
-              <span className="text-xs uppercase tracking-wider text-muted-foreground font-semibold block mb-1">
-                Official Retail Price
-              </span>
-              <div className="flex items-baseline gap-3">
-                <span className="text-3xl sm:text-4xl lg:text-5xl font-black text-foreground tracking-tight">
-                  EGP {productData.price?.toFixed(2)}
+            {/* Pricing Plaque */}
+            <div className="p-5 border border-border bg-card space-y-2">
+              <p className="type-eyebrow text-muted-foreground">
+                {dict.product.officialPrice}
+              </p>
+              <div className="flex items-baseline gap-3 flex-wrap">
+                <span className="type-price text-3xl sm:text-4xl tracking-tight text-foreground">
+                  {formatLocalizedPrice(effectivePrice, locale)}
                 </span>
-                <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
-                  All taxes included
-                </span>
-              </div>
-            </div>
-
-            {/* Stock Telemetry */}
-            <div className="flex items-center justify-between py-1">
-              <div>
-                {productData.quantity > 0 ? (
-                  <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-semibold text-xs whitespace-nowrap shrink-0">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span className="whitespace-nowrap">In Stock ({productData.quantity} units available)</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-destructive/10 border border-destructive/20 text-destructive font-semibold text-xs">
-                    <div className="w-2 h-2 bg-destructive rounded-full" />
-                    <span>Currently Out of Stock</span>
-                  </div>
+                {discounted && (
+                  <span className="type-price text-base font-normal text-muted-foreground line-through">
+                    {formatLocalizedPrice(productData.price, locale)}
+                  </span>
                 )}
               </div>
-
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span>Fast 24h dispatch</span>
-              </div>
+              <p className="type-caption text-muted-foreground">
+                {dict.product.vatNote}
+              </p>
             </div>
 
-            {/* Action Buttons: Add to Cart, Wishlist, Share */}
+            {/* Stock Indicator */}
+            <div className="flex items-center justify-between type-caption">
+              {!isOutOfStock ? (
+                <span className="inline-flex items-center gap-2 text-success font-medium">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span className="tabular-nums">
+                    {dict.product.inStockPrefix} ({productData.quantity}{" "}
+                    {dict.product.unitsReady})
+                  </span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-2 text-destructive font-medium">
+                  <span className="w-2 h-2 rounded-full bg-destructive" />
+                  <span>{dict.product.currentlySoldOut}</span>
+                </span>
+              )}
+              <span className="text-muted-foreground">{dict.product.dispatch24h}</span>
+            </div>
+
+            {/* Actions */}
             <ProductInteractiveActions
               productId={productData._id}
-              productTitle={productData.title}
+              productTitle={localizedTitle}
+              isOutOfStock={isOutOfStock}
             />
 
-            {/* Trust Badges */}
-            <div className="grid grid-cols-3 gap-3 pt-2">
-              <div className="flex flex-col items-center text-center p-3 rounded-2xl bg-card border border-border/80 shadow-xs">
-                <div className="p-2 bg-primary/10 rounded-xl text-primary mb-1">
-                  <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <span className="text-xs font-bold">Fast Delivery</span>
-                <span className="text-[10px] text-muted-foreground mt-0.5">Nationwide coverage</span>
+            {/* Short Description */}
+            {localizedDescription && (
+              <p className="type-body text-muted-foreground pt-2 border-t border-border/70 line-clamp-4 whitespace-pre-line">
+                {localizedDescription}
+              </p>
+            )}
+
+            {/* Service Pillars */}
+            <div className="grid grid-cols-3 gap-px bg-border border border-border pt-0">
+              <div className="bg-card p-3.5 text-center space-y-1">
+                <Truck className="w-4 h-4 text-brass mx-auto" strokeWidth={1.6} />
+                <p className="text-xs sm:text-[13px] font-semibold text-foreground">
+                  {dict.product.pillarDeliveryTitle}
+                </p>
+                <p className="type-caption text-muted-foreground">
+                  {dict.product.pillarDeliverySub}
+                </p>
               </div>
-              <div className="flex flex-col items-center text-center p-3 rounded-2xl bg-card border border-border/80 shadow-xs">
-                <div className="p-2 bg-primary/10 rounded-xl text-primary mb-1">
-                  <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <span className="text-xs font-bold">30-Day Returns</span>
-                <span className="text-[10px] text-muted-foreground mt-0.5">Hassle-free policy</span>
+              <div className="bg-card p-3.5 text-center space-y-1">
+                <RotateCcw className="w-4 h-4 text-brass mx-auto" strokeWidth={1.6} />
+                <p className="text-xs sm:text-[13px] font-semibold text-foreground">
+                  {dict.product.pillarReturnsTitle}
+                </p>
+                <p className="type-caption text-muted-foreground">
+                  {dict.product.pillarReturnsSub}
+                </p>
               </div>
-              <div className="flex flex-col items-center text-center p-3 rounded-2xl bg-card border border-border/80 shadow-xs">
-                <div className="p-2 bg-primary/10 rounded-xl text-primary mb-1">
-                  <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
-                </div>
-                <span className="text-xs font-bold">100% Authentic</span>
-                <span className="text-[10px] text-muted-foreground mt-0.5">Direct brand sourcing</span>
+              <div className="bg-card p-3.5 text-center space-y-1">
+                <ShieldCheck className="w-4 h-4 text-brass mx-auto" strokeWidth={1.6} />
+                <p className="text-xs sm:text-[13px] font-semibold text-foreground">
+                  {dict.product.pillarAuthTitle}
+                </p>
+                <p className="type-caption text-muted-foreground">
+                  {dict.product.pillarAuthSub}
+                </p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Extended Product Tabs (Overview, Specs, Warranty) */}
+        {/* Extended Dossier Tabs */}
         <ProductDetailsTabs product={productData} />
 
-        {/* Related Products Showcase */}
+        {/* Related Products */}
         {relatedProducts.length > 0 && (
-          <section className="mt-20 pt-12 border-t border-border">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 gap-3">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                  EXPLORE ALTERNATIVES
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
-                  Related Products
+          <section className="mt-20 pt-12 border-t border-border space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-1.5 text-start">
+                <p className="type-eyebrow text-brass">
+                  {dict.product.relatedEyebrow}
+                </p>
+                <h2 className="type-h2 tracking-tight">
+                  {dict.product.relatedTitlePrefix} {localizedCatName}
                 </h2>
               </div>
-              {productData.category && (
-                <Button variant="ghost" asChild className="text-primary hover:text-primary gap-1 text-xs sm:text-sm cursor-pointer p-0 h-auto">
-                  <Link href={`/categories/${productData.category._id}`}>
-                    View all in {productData.category.name} →
-                  </Link>
-                </Button>
-              )}
+              <Link
+                href={localizePath(
+                  `/categories/${productData.category._id}`,
+                  locale
+                )}
+                className="editorial-link type-label text-foreground hover:text-brass transition-colors gap-1.5 self-start sm:self-auto"
+              >
+                <span>{dict.common.viewAll}</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+              </Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {relatedProducts.map((related: ProductI) => (
-                <ProductCard key={related._id} product={related} />
+              {relatedProducts.map((item) => (
+                <ProductCard key={item._id} product={item} />
               ))}
             </div>
           </section>

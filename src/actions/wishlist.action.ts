@@ -1,59 +1,71 @@
 "use server"
-import { getUserToken } from "@/lib/auth"
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://ecommerce.routemisr.com/api/v1"
+import { WishlistResponseI } from "@/interfaces/wishlistresponse"
+import { getAuthenticatedUserContext } from "@/lib/auth"
+import { normalizeProductImages } from "@/lib/images"
+import { routemisrRequest } from "@/lib/routemisr-client"
+import { isValidObjectId } from "@/lib/validators"
 
-export async function addToWishlist(productId: string) {
-    const token = await getUserToken() 
-    if(!token) {
-        throw new Error("You must be logged in to add a product to wishlist")
-    }
-    const response = await fetch(`${BASE_URL}/wishlist`, {
-        method: "POST",
-        body: JSON.stringify({ productId: productId }),
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+interface WishlistMutationResponse {
+  status: string
+  message: string
+  data: string[]
 }
 
-export async function removeFromWishlist(productId: string) {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
-    }
-    
-    const response = await fetch(`${BASE_URL}/wishlist/${productId}`, {
-        method: 'DELETE',
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    
-    if (!response.ok) {
-        throw new Error("Failed to remove from wishlist")
-    }
-    
-    const data = await response.json()
-    return data
+export async function addToWishlist(
+  productId: string
+): Promise<WishlistMutationResponse> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("You must be signed in to add a piece to wishlist.")
+  }
+  if (!isValidObjectId(productId)) {
+    throw new Error("Invalid product identifier.")
+  }
+
+  return routemisrRequest<WishlistMutationResponse>("/wishlist", {
+    method: "POST",
+    token: ctx.token,
+    body: { productId: productId.trim() },
+  })
 }
 
-export async function getLoggedUserWishlist() {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
+export async function removeFromWishlist(
+  productId: string
+): Promise<WishlistMutationResponse> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: You are not signed in.")
+  }
+  if (!isValidObjectId(productId)) {
+    throw new Error("Invalid product identifier.")
+  }
+
+  return routemisrRequest<WishlistMutationResponse>(
+    `/wishlist/${productId.trim()}`,
+    {
+      method: "DELETE",
+      token: ctx.token,
     }
-    const response = await fetch(`${BASE_URL}/wishlist`, {
-        cache: "no-store",
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+  )
+}
+
+export async function getLoggedUserWishlist(): Promise<WishlistResponseI> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: You are not signed in.")
+  }
+
+  const data = await routemisrRequest<WishlistResponseI>("/wishlist", {
+    method: "GET",
+    token: ctx.token,
+  })
+
+  if (Array.isArray(data?.data)) {
+    data.data = data.data.map((item) =>
+      item && typeof item === "object" ? normalizeProductImages(item) : item
+    )
+  }
+
+  return data
 }

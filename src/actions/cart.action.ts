@@ -1,130 +1,225 @@
 "use server"
-import { getUserToken } from "@/lib/auth"
-import { CheckoutFormValues } from "@/schema/checkout.schema"
-import { headers } from "next/headers"
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://ecommerce.routemisr.com/api/v1"
+import { headers } from "next/headers"
+import { CartI } from "@/interfaces/cart"
+import { Order } from "@/interfaces/order"
+import { getAuthenticatedUserContext } from "@/lib/auth"
+import { getAllowedAppOrigin } from "@/lib/env"
+import { normalizeProductImages } from "@/lib/images"
+import { routemisrRequest, RouteMisrApiError } from "@/lib/routemisr-client"
+import { isValidObjectId } from "@/lib/validators"
+import { CheckoutFormValues, checkoutSchema } from "@/schema/checkout.schema"
+
+interface StripeCheckoutResponse {
+  status: string
+  message?: string
+  session?: {
+    url?: string
+    success_url?: string
+    cancel_url?: string
+  }
+}
+
+interface CashCheckoutResponse {
+  status: string
+  message?: string
+  data?: Order
+}
+
+function normalizeCartPayload(cart: CartI): CartI {
+  if (!cart?.data || !Array.isArray(cart.data.products)) {
+    return cart
+  }
+  return {
+    ...cart,
+    data: {
+      ...cart.data,
+      products: cart.data.products.map((item) => ({
+        ...item,
+        product: item.product
+          ? normalizeProductImages(item.product)
+          : item.product,
+      })),
+    },
+  }
+}
 
 export async function addToCart(productId: string) {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You must be logged in to add a product to cart")
-    }
-    const response = await fetch(`${BASE_URL}/cart`, {
-        method: "POST",
-        body: JSON.stringify({ productId: productId }),
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("You must be signed in to add items to your cart.")
+  }
+  if (!isValidObjectId(productId)) {
+    throw new Error("Invalid product identifier.")
+  }
+
+  const data = await routemisrRequest<CartI>("/cart", {
+    method: "POST",
+    token: ctx.token,
+    body: { productId: productId.trim() },
+  })
+  return normalizeCartPayload(data)
 }
 
-export async function getLoggedUserCart() {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
-    }
-    const response = await fetch(`${BASE_URL}/cart`, {
-        cache: "no-store",
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
+export async function getLoggedUserCart(): Promise<CartI> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: You are not signed in.")
+  }
+
+  try {
+    const data = await routemisrRequest<CartI>("/cart", {
+      method: "GET",
+      token: ctx.token,
     })
-    const data = await response.json()
-    return data
+    return normalizeCartPayload(data)
+  } catch (error) {
+    // RouteMisr returns 404 when a user has never created a cart yet or just completed checkout
+    if (error instanceof RouteMisrApiError && error.code === "NOT_FOUND") {
+      return {
+        status: "success",
+        numOfCartItems: 0,
+        cartId: "",
+        data: {
+          _id: "",
+          cartOwner: ctx.userId,
+          products: [],
+          createdAt: "",
+          updatedAt: "",
+          __v: 0,
+          totalCartPrice: 0,
+        },
+      }
+    }
+    throw error
+  }
 }
 
-export async function deleteCartProduct(productId : string) {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
-    }
-    const response = await fetch(`${BASE_URL}/cart/${productId}`, {
-        method: "DELETE",
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+export async function deleteCartProduct(productId: string): Promise<CartI> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: You are not signed in.")
+  }
+  if (!isValidObjectId(productId)) {
+    throw new Error("Invalid product identifier.")
+  }
+
+  const data = await routemisrRequest<CartI>(`/cart/${productId.trim()}`, {
+    method: "DELETE",
+    token: ctx.token,
+  })
+  return normalizeCartPayload(data)
 }
 
-export async function updateCartProductCount(productId : string, newCount: number) {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
-    }
-    const response = await fetch(`${BASE_URL}/cart/${productId}`, {
-        method: "PUT",
-        body: JSON.stringify({count: newCount}),
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+export async function updateCartProductCount(
+  productId: string,
+  newCount: number
+): Promise<CartI> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: You are not signed in.")
+  }
+  if (!isValidObjectId(productId)) {
+    throw new Error("Invalid product identifier.")
+  }
+  if (!Number.isInteger(newCount) || newCount < 1 || newCount > 99) {
+    throw new Error("Quantity must be an integer between 1 and 99.")
+  }
+
+  const data = await routemisrRequest<CartI>(`/cart/${productId.trim()}`, {
+    method: "PUT",
+    token: ctx.token,
+    body: { count: newCount },
+  })
+  return normalizeCartPayload(data)
 }
 
-export async function clearUserCart() {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
-    }
-    const response = await fetch(`${BASE_URL}/cart/`, {
-        method: "DELETE",
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+export async function clearUserCart(): Promise<{ message: string }> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: You are not signed in.")
+  }
+
+  return routemisrRequest<{ message: string }>("/cart", {
+    method: "DELETE",
+    token: ctx.token,
+  })
 }
 
-export async function checkoutUser(formData: CheckoutFormValues, cartId: string, origin?: string) {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
-    }
-    let returnUrl = origin
-    if (!returnUrl) {
-        const headerList = await headers()
-        const host = headerList.get("host") || "localhost:3000"
-        const proto = headerList.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https")
-        returnUrl = `${proto}://${host}`
-    }
+async function verifyCheckoutPreconditions(
+  formData: CheckoutFormValues,
+  cartId: string
+): Promise<CheckoutFormValues> {
+  if (!isValidObjectId(cartId)) {
+    throw new Error("Invalid shopping cart reference.")
+  }
 
-    const response = await fetch(`${BASE_URL}/orders/checkout-session/${cartId}?url=${encodeURIComponent(returnUrl)}`, {
-        method: "POST",
-        body: JSON.stringify(formData),
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+  const parsed = checkoutSchema.safeParse(formData)
+  if (!parsed.success) {
+    throw new Error(
+      parsed.error.issues[0]?.message || "Please enter a valid delivery address."
+    )
+  }
+
+  const liveCart = await getLoggedUserCart()
+  const liveCartId = liveCart?.cartId || liveCart?.data?._id
+  const liveItems = liveCart?.data?.products || []
+
+  if (!liveCartId || liveItems.length === 0) {
+    throw new Error("Your shopping cart is empty. Add items before checking out.")
+  }
+  if (liveCartId !== cartId.trim()) {
+    throw new Error(
+      "Your shopping cart was updated in another tab. Refreshing cart state."
+    )
+  }
+
+  return parsed.data
 }
 
-export async function checkoutCashUser(formData: CheckoutFormValues, cartId: string) {
-    const token = await getUserToken()
-    if(!token) {
-        throw new Error("You are not authorized to do this action")
+/**
+ * Initiates a Stripe checkout session with server-validated address, live cart verification,
+ * and a strictly server-derived return URL (no client origin injection).
+ */
+export async function checkoutUser(
+  formData: CheckoutFormValues,
+  cartId: string
+): Promise<StripeCheckoutResponse> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: Please sign in to complete checkout.")
+  }
+
+  const validatedAddress = await verifyCheckoutPreconditions(formData, cartId)
+  const returnUrl = getAllowedAppOrigin(await headers())
+
+  return routemisrRequest<StripeCheckoutResponse>(
+    `/orders/checkout-session/${cartId.trim()}?url=${encodeURIComponent(returnUrl)}`,
+    {
+      method: "POST",
+      token: ctx.token,
+      body: validatedAddress,
     }
-    const response = await fetch(`${BASE_URL}/orders/${cartId}`, {
-        method: "POST",
-        body: JSON.stringify(formData),
-        headers: {
-            token: token,
-            "Content-Type": "application/json"
-        }
-    })
-    const data = await response.json()
-    return data
+  )
+}
+
+/**
+ * Places a Cash on Delivery order after server-side validation and live cart verification.
+ */
+export async function checkoutCashUser(
+  formData: CheckoutFormValues,
+  cartId: string
+): Promise<CashCheckoutResponse> {
+  const ctx = await getAuthenticatedUserContext()
+  if (!ctx) {
+    throw new Error("UNAUTHORIZED: Please sign in to place an order.")
+  }
+
+  const validatedAddress = await verifyCheckoutPreconditions(formData, cartId)
+
+  return routemisrRequest<CashCheckoutResponse>(`/orders/${cartId.trim()}`, {
+    method: "POST",
+    token: ctx.token,
+    body: validatedAddress,
+  })
 }

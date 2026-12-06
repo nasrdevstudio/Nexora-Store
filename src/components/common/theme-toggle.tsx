@@ -4,39 +4,41 @@ import * as React from "react"
 import { Moon, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
 import { Button } from "@/components/ui/button"
+import { useLanguage } from "@/provider/language-provider"
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
+  const { resolvedTheme, setTheme } = useTheme()
+  const { dict } = useLanguage()
   const [mounted, setMounted] = React.useState(false)
 
   React.useEffect(() => {
     setMounted(true)
   }, [])
 
-  if (!mounted) {
-    return (
-      <Button variant="ghost" size="icon" className="w-9 h-9 rounded-full opacity-0 pointer-events-none">
-        <Sun className="h-4 w-4" />
-      </Button>
-    )
-  }
-
-  const isDark = theme === "dark"
+  const isDark = mounted ? resolvedTheme === "dark" : false
+  const label = mounted
+    ? isDark
+      ? dict.nav.switchToLight
+      : dict.nav.switchToDark
+    : dict.nav.appearance
 
   return (
     <Button
+      type="button"
       variant="ghost"
       size="icon"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
-      title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-      className="w-9 h-9 rounded-full hover:bg-gray-200 dark:hover:bg-neutral-800 transition cursor-pointer"
+      onClick={() => {
+        const currentlyDark =
+          resolvedTheme === "dark" ||
+          document.documentElement.classList.contains("dark")
+        setTheme(currentlyDark ? "light" : "dark")
+      }}
+      title={label}
+      aria-label={label}
+      className="w-9 h-9 rounded-[2px] border border-transparent hover:border-border hover:bg-muted/60 text-foreground transition-colors cursor-pointer"
     >
-      {isDark ? (
-        <Sun className="h-4 w-4 text-amber-400" />
-      ) : (
-        <Moon className="h-4 w-4 text-slate-700 dark:text-slate-200" />
-      )}
-      <span className="sr-only">Toggle theme</span>
+      <Sun className="hidden dark:block h-[17px] w-[17px] text-brass" />
+      <Moon className="block dark:hidden h-[17px] w-[17px] text-foreground" />
     </Button>
   )
 }

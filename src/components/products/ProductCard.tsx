@@ -2,15 +2,27 @@
 
 import React from "react"
 import Image from "next/image"
-import Link from "next/link"
 import { Star } from "lucide-react"
-
 import { ProductI } from "@/interfaces/product"
 import { WishlistProductI } from "@/interfaces/wishlistproduct"
-import { Card, CardFooter, CardTitle, CardDescription } from "@/components/ui/card"
 import AddCartButton from "@/components/products/addToCartBtn"
 import AddWishlistButton from "@/components/products/addToWishlistBtn"
 import RemoveWishlistButton from "@/components/wishlist/removeFromWishlistBtn"
+import {
+  getDiscountPercent,
+  getEffectivePrice,
+  hasValidDiscount,
+  isFashionCategory,
+} from "@/lib/pricing"
+import { normalizeProductImageUrl } from "@/lib/images"
+import { cn } from "@/lib/utils"
+import { useLanguage } from "@/provider/language-provider"
+import { formatLocalizedPrice, translateCategoryName } from "@/i18n/config"
+import {
+  localizeBrandName,
+  localizeProductTitle,
+} from "@/i18n/catalog-localization"
+import { LocaleLink } from "@/components/common/LocaleLink"
 
 export interface ProductCardProps {
   product: ProductI | WishlistProductI
@@ -25,123 +37,167 @@ export default function ProductCard({
   variant = "default",
   className = "",
 }: ProductCardProps) {
+  const { locale, dict } = useLanguage()
   const isOutOfStock = (product.quantity ?? 0) <= 0
   const isLowStock = (product.quantity ?? 0) > 0 && (product.quantity ?? 0) <= 5
+  const discounted = hasValidDiscount(product.price, product.priceAfterDiscount)
+  const effectivePrice = getEffectivePrice(product)
+  const discountPercent = getDiscountPercent(product.price, product.priceAfterDiscount)
+  const fashion = isFashionCategory(product.category?.name)
+
+  const coverImage = normalizeProductImageUrl(product.imageCover)
+  const candidateSecondary = Array.isArray(product.images)
+    ? normalizeProductImageUrl(product.images[1])
+    : null
+  const secondaryImage =
+    candidateSecondary && candidateSecondary !== coverImage
+      ? candidateSecondary
+      : null
+
+  const displayTitle = localizeProductTitle(product, locale)
+  const displayBrand = product.brand?.name
+    ? localizeBrandName(product.brand.name, locale)
+    : translateCategoryName(product.category?.name, locale)
 
   return (
-    <Card
-      className={`group flex flex-col h-full overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs hover:shadow-xl hover:border-primary/50 transition-all duration-300 transform hover:-translate-y-1.5 relative p-0 py-0 gap-0 ${className}`}
+    <article
+      className={cn(
+        "group flex flex-col h-full bg-card border border-border/80 hover:border-foreground/50 transition-colors duration-300 relative",
+        className
+      )}
     >
-      {/* Floating Action Button (Top-Right of Image) */}
-      <div className="absolute top-3 right-3 z-20">
+      {/* Top-End Wishlist / Remove Action */}
+      <div className="absolute top-3 end-3 z-20">
         {variant === "wishlist" ? (
-          <div className="rounded-full bg-background/90 backdrop-blur-md p-1 shadow-sm border border-border/70 hover:bg-background transition">
-            <RemoveWishlistButton prodId={product._id} />
-          </div>
+          <RemoveWishlistButton prodId={product._id} />
         ) : (
           <AddWishlistButton prodId={product._id} variant="floating" />
         )}
       </div>
 
-      <Link href={`/products/${product._id}`} className="flex-1 flex flex-col w-full">
-        {/* Image Frame with Floating Brand and Badges */}
-        <div className="relative w-full aspect-square overflow-hidden bg-muted/40">
-          <Image
-            fill
-            src={product.imageCover}
-            alt={product.title}
-            className="object-cover group-hover:scale-108 transition-transform duration-500 ease-out"
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-            priority={priority}
-          />
-
-          {/* Top-Left Brand Badge */}
-          {product.brand?.name && (
-            <div className="absolute top-3 left-3 z-10 pointer-events-none">
-              <span className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-full bg-background/90 backdrop-blur-md border border-border text-foreground shadow-xs line-clamp-1 max-w-[130px] block">
-                {product.brand.name}
-              </span>
-            </div>
+      {/* Image Plinth */}
+      <div className="relative w-full aspect-[3/4] overflow-hidden bg-plinth border-b border-border/60">
+        <LocaleLink
+          href={`/products/${product._id}`}
+          aria-label={displayTitle}
+          className="block relative w-full h-full"
+        >
+          {coverImage && (
+            <Image
+              fill
+              src={coverImage}
+              alt={displayTitle}
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+              priority={priority}
+              fetchPriority={priority ? "high" : undefined}
+              className={cn(
+                "transition-all duration-500 ease-out mix-blend-multiply",
+                fashion
+                  ? "object-cover object-top group-hover:scale-[1.03]"
+                  : "object-contain p-5 sm:p-6 group-hover:scale-[1.04]",
+                secondaryImage ? "group-hover:opacity-0" : ""
+              )}
+            />
           )}
 
-          {/* Out of Stock Overlay */}
-          {isOutOfStock && (
-            <div className="absolute inset-0 bg-background/75 backdrop-blur-[2px] flex items-center justify-center z-10 pointer-events-none">
-              <span className="px-3.5 py-1.5 rounded-full bg-destructive/15 border border-destructive/30 text-destructive font-bold text-xs shadow-xs">
-                Out of Stock
-              </span>
-            </div>
+          {secondaryImage && (
+            <Image
+              fill
+              src={secondaryImage}
+              alt={`${displayTitle} — ${dict.home.heroAlternateViewAria}`}
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+              className={cn(
+                "opacity-0 group-hover:opacity-100 transition-opacity duration-500 ease-out mix-blend-multiply",
+                fashion ? "object-cover object-top" : "object-contain p-5 sm:p-6"
+              )}
+            />
           )}
+        </LocaleLink>
 
-          {/* Low Stock Indicator */}
-          {isLowStock && (
-            <div className="absolute bottom-3 left-3 z-10 pointer-events-none">
-              <span className="px-2.5 py-1 rounded-full bg-amber-500/90 text-white font-bold text-[10px] shadow-sm">
-                Only {product.quantity} left
-              </span>
-            </div>
+        {/* Top-Start Status Marker */}
+        <div className="absolute top-3 start-3 z-10 flex flex-col gap-1.5 pointer-events-none">
+          {discounted && (
+            <span
+              dir="ltr"
+              className="px-2 py-0.5 type-eyebrow bg-destructive-surface text-destructive-foreground font-medium"
+            >
+              -{discountPercent}%
+            </span>
+          )}
+          {isLowStock && !isOutOfStock && (
+            <span className="px-2 py-0.5 type-eyebrow bg-foreground text-background">
+              {locale === "ar"
+                ? `${dict.common.leftSuffix} ${product.quantity}`
+                : `${product.quantity} ${dict.common.leftSuffix}`}
+            </span>
           )}
         </div>
 
-        {/* Content Body */}
-        <div className="flex-1 p-5 flex flex-col justify-between w-full">
-          <div className="w-full">
-            {/* Category and Rating Row */}
-            <div className="flex items-center justify-between mb-2 w-full">
-              <span className="text-xs font-semibold text-primary line-clamp-1">
-                {product.category?.name || "General"}
+        {/* Out of Stock Scrim */}
+        {isOutOfStock && (
+          <div className="absolute inset-0 bg-background/75 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
+            <span className="px-3.5 py-1.5 border border-border bg-card text-foreground type-eyebrow">
+              {dict.common.soldOut}
+            </span>
+          </div>
+        )}
+
+        {/* Desktop Quick Add Slide-up Bar */}
+        {!isOutOfStock && (
+          <div className="hidden lg:block absolute inset-x-0 bottom-0 z-20 translate-y-full group-hover:translate-y-0 group-focus-within:translate-y-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+            <AddCartButton prodId={product._id} variant="overlay" />
+          </div>
+        )}
+      </div>
+
+      {/* Metadata Lockup */}
+      <LocaleLink
+        href={`/products/${product._id}`}
+        className="flex-1 p-4 sm:p-5 flex flex-col justify-between gap-3 text-start"
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="type-eyebrow text-brass truncate">
+              {displayBrand}
+            </span>
+            {(product.ratingsAverage ?? 0) > 0 && (
+              <span
+                dir="ltr"
+                className="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-muted-foreground shrink-0"
+              >
+                <Star className="w-3 h-3 text-brass fill-brass" />
+                <span>{product.ratingsAverage.toFixed(1)}</span>
               </span>
-
-              {/* Rating pill */}
-              <div className="flex items-center gap-1 bg-amber-400/10 px-2 py-0.5 rounded-full shrink-0">
-                <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
-                <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                  {product.ratingsAverage}
-                </span>
-              </div>
-            </div>
-
-            <CardTitle className="text-base font-bold line-clamp-2 leading-snug group-hover:text-primary transition-colors">
-              {product.title}
-            </CardTitle>
-
-            {product.description && (
-              <CardDescription className="text-xs text-muted-foreground mt-1.5 line-clamp-2 leading-relaxed">
-                {product.description}
-              </CardDescription>
             )}
           </div>
 
-          {/* Price and Stock / Reviews Telemetry */}
-          <div className="mt-4 pt-3 border-t border-border/70 flex items-baseline justify-between w-full">
-            <div>
-              <span className="text-[11px] text-muted-foreground block font-medium">Price</span>
-              <span className="text-xl font-extrabold text-foreground tracking-tight">
-                EGP {product.price?.toFixed(2)}
-              </span>
-            </div>
-
-            {(product.ratingsQuantity ?? 0) > 0 ? (
-              <span className="text-xs text-muted-foreground font-medium text-right whitespace-nowrap shrink-0">
-                ({product.ratingsQuantity} reviews)
-              </span>
-            ) : (product.sold ?? 0) > 0 ? (
-              <span className="text-xs text-muted-foreground font-medium text-right whitespace-nowrap shrink-0">
-                {product.sold} sold
-              </span>
-            ) : !isOutOfStock ? (
-              <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium text-right whitespace-nowrap shrink-0">
-                In Stock
-              </span>
-            ) : null}
-          </div>
+          <h3 className="type-product-title text-foreground line-clamp-2 group-hover:text-brass transition-colors">
+            {displayTitle}
+          </h3>
         </div>
-      </Link>
 
-      {/* Prominent Full-Width Add To Cart Button */}
-      <CardFooter className="p-5 pt-0 mt-auto w-full">
-        <AddCartButton prodId={product._id} />
-      </CardFooter>
-    </Card>
+        <div className="pt-2.5 border-t border-border/60 flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="type-price text-sm sm:text-base text-foreground">
+              {formatLocalizedPrice(effectivePrice, locale)}
+            </span>
+            {discounted && (
+              <span className="type-caption text-muted-foreground line-through">
+                {formatLocalizedPrice(product.price, locale)}
+              </span>
+            )}
+          </div>
+
+          <span className="type-eyebrow text-muted-foreground truncate">
+            {translateCategoryName(product.category?.name, locale)}
+          </span>
+        </div>
+      </LocaleLink>
+
+      {/* Mobile / Tablet Inline Quick Add */}
+      <div className="px-4 pb-4 lg:hidden">
+        <AddCartButton prodId={product._id} disabled={isOutOfStock} />
+      </div>
+    </article>
   )
 }

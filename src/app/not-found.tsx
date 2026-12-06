@@ -1,42 +1,52 @@
-import React from 'react'
-import Link from 'next/link'
-import { PackageSearch, ArrowLeft, ShoppingBag } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import React from "react"
+import Link from "next/link"
+import { ArrowLeft, ArrowRight, Compass } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { localizePath } from "@/i18n/config"
+import { getServerTranslations } from "@/i18n/server"
 
-export default function NotFound() {
+export default async function NotFound() {
+  const { locale, dict } = await getServerTranslations()
+
   return (
-    <main className="min-h-[75vh] flex items-center justify-center bg-background text-foreground transition-colors px-4 py-16">
-      <div className="max-w-md w-full text-center space-y-6 bg-card p-8 sm:p-10 rounded-3xl border border-border shadow-2xl">
-        {/* Visual Icon Badge */}
-        <div className="w-20 h-20 mx-auto rounded-3xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shadow-lg shadow-primary/5">
-          <PackageSearch className="w-10 h-10" />
+    <main className="min-h-[78vh] flex items-center justify-center bg-background text-foreground px-5 py-20">
+      <div className="max-w-lg w-full border border-border bg-card p-8 sm:p-12 text-center space-y-6">
+        <div className="w-14 h-14 mx-auto border border-border bg-background flex items-center justify-center text-brass">
+          <Compass className="w-6 h-6" strokeWidth={1.5} />
         </div>
 
-        {/* Status & Title */}
-        <div className="space-y-2">
-          <span className="text-xs font-mono font-bold tracking-widest text-primary uppercase">
-            Error 404 // Lost In Inventory
-          </span>
-          <h1 className="text-3xl font-extrabold tracking-tight">
-            Page Not Found
-          </h1>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            The page or product you are looking for might have been moved, renamed, or is temporarily unavailable in our catalog.
+        <div className="space-y-3">
+          <p className="type-eyebrow text-brass">{dict.notFound.eyebrow}</p>
+          <h1 className="type-h1 tracking-tight">{dict.notFound.title}</h1>
+          <p className="type-body text-muted-foreground max-w-md mx-auto">
+            {dict.notFound.body}
           </p>
         </div>
 
-        {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-          <Button asChild size="lg" className="w-full sm:flex-1 rounded-full cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90">
-            <Link href="/" className="inline-flex items-center justify-center gap-2">
-              <ArrowLeft className="w-4 h-4" />
-              Return Home
+          <Button
+            asChild
+            className="w-full sm:flex-1 rounded-[2px] h-11 type-button cursor-pointer"
+          >
+            <Link
+              href={localizePath("/", locale)}
+              className="inline-flex items-center justify-center gap-2"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
+              <span>{dict.notFound.returnHome}</span>
             </Link>
           </Button>
-          <Button asChild variant="outline" size="lg" className="w-full sm:flex-1 rounded-full cursor-pointer border-border hover:bg-accent">
-            <Link href="/products" className="inline-flex items-center justify-center gap-2">
-              <ShoppingBag className="w-4 h-4" />
-              Shop Catalog
+          <Button
+            asChild
+            variant="outline"
+            className="w-full sm:flex-1 rounded-[2px] h-11 type-button cursor-pointer"
+          >
+            <Link
+              href={localizePath("/products", locale)}
+              className="inline-flex items-center justify-center gap-2"
+            >
+              <span>{dict.common.exploreCatalog}</span>
+              <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
             </Link>
           </Button>
         </div>

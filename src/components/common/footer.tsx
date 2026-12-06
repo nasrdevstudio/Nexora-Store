@@ -1,154 +1,289 @@
-import React from 'react'
-import Link from 'next/link'
-import { Facebook, Instagram, Twitter, ShieldCheck, Zap, Lock } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
-import { NexoraLogo } from '@/components/common/logo'
+"use client"
+
+import React from "react"
+import Link from "next/link"
+import { ArrowUpRight, Facebook, Instagram, Twitter } from "lucide-react"
+import { NexoraLogo } from "@/components/common/logo"
+import { DEVELOPER_CONFIG } from "@/config/developer"
+import { localizePath } from "@/i18n/config"
+import { useLanguage } from "@/provider/language-provider"
 
 export default function Footer() {
+  const { locale, dict } = useLanguage()
+
   return (
-    <footer className="border-t border-border/70 bg-card/50 backdrop-blur-md text-foreground py-16 transition-colors">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 mb-12">
-          {/* Brand & Social */}
-          <div className="space-y-4">
-            <Link href="/" className="inline-flex items-center gap-2.5">
-              <NexoraLogo size={36} className="shadow-md shadow-purple-500/20" />
-              <span className="font-extrabold text-2xl tracking-tight">Nexora</span>
+    <footer className="border-t border-border bg-card text-foreground transition-colors">
+      <div className="editorial-container pt-16 sm:pt-20 pb-10">
+        {/* Top 12-Column Editorial Footer Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 lg:gap-12 pb-14 border-b border-border">
+          {/* Brand Column (4 cols) */}
+          <div className="md:col-span-5 lg:col-span-4 space-y-5 text-start">
+            <Link
+              href={localizePath("/", locale)}
+              className="inline-flex items-center gap-3 group"
+            >
+              <NexoraLogo size={34} className="text-foreground" />
+              <span
+                dir="ltr"
+                className="font-display text-xl font-semibold tracking-[0.28em] uppercase leading-none"
+              >
+                NEXORA
+              </span>
             </Link>
-            <p className="text-muted-foreground text-sm leading-relaxed max-w-xs">
-              Next-generation digital commerce experience connecting premium lifestyle, apparel, and electronics powered by Route Academy.
+
+            <p className="type-body text-muted-foreground max-w-sm">
+              {dict.footer.brandDescription}
             </p>
-            <div className="flex items-center space-x-2.5 pt-2">
-              <Button 
-                variant="outline" 
-                size="icon" 
-                className="w-9 h-9 rounded-xl border-border/70 bg-card hover:bg-primary hover:text-primary-foreground hover:border-primary transition-all duration-200 cursor-pointer"
-                asChild
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <Link
+                href="https://facebook.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={dict.footer.socialFacebookAria}
+                className="w-11 h-11 sm:w-9 sm:h-9 border border-border bg-background hover:border-foreground hover:bg-foreground hover:text-background inline-flex items-center justify-center transition-colors"
               >
-                <Link href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
-                  <Facebook className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button 
-                variant="outline" 
-                size="icon" 
-                className="w-9 h-9 rounded-xl border-border/70 bg-card hover:bg-primary hover:text-primary-foreground hover:border-primary transition-all duration-200 cursor-pointer"
-                asChild
+                <Facebook className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </Link>
+              <Link
+                href="https://instagram.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={dict.footer.socialInstagramAria}
+                className="w-11 h-11 sm:w-9 sm:h-9 border border-border bg-background hover:border-foreground hover:bg-foreground hover:text-background inline-flex items-center justify-center transition-colors"
               >
-                <Link href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
-                  <Instagram className="h-4 w-4" />
-                </Link>
-              </Button>
-              <Button 
-                variant="outline" 
-                size="icon" 
-                className="w-9 h-9 rounded-xl border-border/70 bg-card hover:bg-primary hover:text-primary-foreground hover:border-primary transition-all duration-200 cursor-pointer"
-                asChild
+                <Instagram className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </Link>
+              <Link
+                href="https://twitter.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={dict.footer.socialTwitterAria}
+                className="w-11 h-11 sm:w-9 sm:h-9 border border-border bg-background hover:border-foreground hover:bg-foreground hover:text-background inline-flex items-center justify-center transition-colors"
               >
-                <Link href="https://twitter.com" target="_blank" rel="noopener noreferrer" aria-label="Twitter">
-                  <Twitter className="h-4 w-4" />
-                </Link>
-              </Button>
+                <Twitter className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </Link>
             </div>
           </div>
-          
-          {/* Catalog Navigation */}
-          <div>
-            <h5 className="text-sm font-bold uppercase tracking-wider text-foreground mb-4">Shop Catalog</h5>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <Link href="/products" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  All Products
-                </Link>
-              </li>
-              <li>
-                <Link href="/categories" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Shop by Category
-                </Link>
-              </li>
-              <li>
-                <Link href="/brands" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Curated Brands
-                </Link>
-              </li>
-              <li>
-                <Link href="/cart" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Shopping Cart
-                </Link>
-              </li>
-              <li>
-                <Link href="/wishlist" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Saved Wishlist
-                </Link>
-              </li>
-            </ul>
-          </div>
-          
-          {/* Account & Orders */}
-          <div>
-            <h5 className="text-sm font-bold uppercase tracking-wider text-foreground mb-4">Customer Hub</h5>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <Link href="/allorders" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Order History & Tracking
-                </Link>
-              </li>
-              <li>
-                <Link href="/changepassword" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Account Security
-                </Link>
-              </li>
-              <li>
-                <Link href="/login" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Customer Sign In
-                </Link>
-              </li>
-              <li>
-                <Link href="/register" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Register New Account
-                </Link>
-              </li>
-              <li>
-                <Link href="/forgotpassword" className="text-muted-foreground hover:text-foreground hover:underline transition-colors">
-                  Reset Password
-                </Link>
-              </li>
-            </ul>
-          </div>
-          
-          {/* Engineering & Trust */}
-          <div>
-            <h5 className="text-sm font-bold uppercase tracking-wider text-foreground mb-4">Architecture</h5>
-            <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
-              Engineered with Next.js 15 App Router, React 19, and Tailwind CSS v4. Synchronized live with Route Academy REST backend.
-            </p>
-            <div className="space-y-2 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2">
-                <Zap className="w-3.5 h-3.5 text-primary" />
-                <span>Sub-Second Server Actions Sync</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Lock className="w-3.5 h-3.5 text-primary" />
-                <span>COD & Stripe Card Channels</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span>NextAuth Secure JWT Sessions</span>
+
+          {/* Link Columns (8 cols) */}
+          <div className="md:col-span-7 lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-8 text-start">
+            {/* Curations */}
+            <div className="space-y-4">
+              <h3 className="type-eyebrow text-brass">
+                {dict.footer.curationsHeading}
+              </h3>
+              <ul className="space-y-2.5 text-sm">
+                <li>
+                  <Link
+                    href={localizePath("/products", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
+                  >
+                    <span>{dict.footer.allProducts}</span>
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/products?sort=popular", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.mostPopular}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/products?sale=1", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.selectedOffers}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/categories", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.departments}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/brands", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.officialBrands}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Client Services */}
+            <div className="space-y-4">
+              <h3 className="type-eyebrow text-brass">
+                {dict.footer.servicesHeading}
+              </h3>
+              <ul className="space-y-2.5 text-sm">
+                <li>
+                  <Link
+                    href={localizePath("/account", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.myAccount}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/account/addresses", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.savedAddresses}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/cart", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.shoppingBag}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/wishlist", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.savedWishlist}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/allorders", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.orderHistory}
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/changepassword", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.accountSecurity}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            {/* Membership */}
+            <div className="space-y-4 col-span-2 sm:col-span-1">
+              <h3 className="type-eyebrow text-brass">
+                {dict.footer.membershipHeading}
+              </h3>
+              <ul className="space-y-2.5 text-sm">
+                <li>
+                  <Link
+                    href={localizePath("/login", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
+                  >
+                    <span>{dict.footer.memberSignIn}</span>
+                    <ArrowUpRight className="w-3 h-3 rtl:-scale-x-100" />
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/register", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
+                  >
+                    <span>{dict.footer.createAccount}</span>
+                    <ArrowUpRight className="w-3 h-3 rtl:-scale-x-100" />
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href={localizePath("/forgotpassword", locale)}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {dict.footer.recoverPassword}
+                  </Link>
+                </li>
+              </ul>
+              <div className="pt-3 border-t border-border/70 type-caption text-muted-foreground space-y-1">
+                <p>{dict.footer.regionsNote}</p>
+                <p>{dict.footer.paymentNote}</p>
               </div>
             </div>
           </div>
         </div>
-        
-        <Separator className="border-border/60 mb-8" />
-        
-        <div className="flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-muted-foreground">
-          <p>&copy; 2026 Nexora Store • Engineered by Nasr Elshamekh</p>
-          <div className="flex items-center space-x-6">
-            <Link href="/products" className="hover:text-foreground transition-colors">Catalog</Link>
-            <Link href="/categories" className="hover:text-foreground transition-colors">Categories</Link>
-            <Link href="/brands" className="hover:text-foreground transition-colors">Brands</Link>
-            <Link href="/allorders" className="hover:text-foreground transition-colors">Orders</Link>
+
+        {/* Monumental Display Wordmark Band (Presentation SVG keeps accessibility clean) */}
+        <div
+          aria-hidden="true"
+          className="py-8 sm:py-10 border-b border-border overflow-hidden select-none"
+        >
+          <svg
+            role="presentation"
+            aria-hidden="true"
+            focusable="false"
+            viewBox="0 0 1200 180"
+            className="w-full max-w-5xl mx-auto h-auto text-foreground/[0.07] dark:text-foreground/[0.09]"
+          >
+            <text
+              x="50%"
+              y="54%"
+              dominantBaseline="middle"
+              textAnchor="middle"
+              fill="currentColor"
+              style={{
+                fontFamily: "var(--font-display), Georgia, serif",
+                fontSize: "138px",
+                fontWeight: 500,
+                letterSpacing: "0.26em",
+              }}
+            >
+              NEXORA
+            </text>
+          </svg>
+        </div>
+
+        {/* Colophon */}
+        <div className="pt-8 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-muted-foreground">
+          <p className="type-caption">
+            &copy; {DEVELOPER_CONFIG.copyrightYear} NEXORA &middot;{" "}
+            {dict.footer.attributionPrefix}{" "}
+            <a
+              href={DEVELOPER_CONFIG.portfolioUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground font-medium hover:text-brass underline underline-offset-4 transition-colors"
+            >
+              {DEVELOPER_CONFIG.brandName}
+            </a>
+          </p>
+          <div className="flex items-center gap-6 type-label md:pe-14">
+            <Link
+              href={localizePath("/products", locale)}
+              className="hover:text-foreground transition-colors"
+            >
+              {dict.footer.bottomCatalog}
+            </Link>
+            <Link
+              href={localizePath("/categories", locale)}
+              className="hover:text-foreground transition-colors"
+            >
+              {dict.footer.bottomDepartments}
+            </Link>
+            <Link
+              href={localizePath("/brands", locale)}
+              className="hover:text-foreground transition-colors"
+            >
+              {dict.footer.bottomBrands}
+            </Link>
+            <Link
+              href={localizePath("/allorders", locale)}
+              className="hover:text-foreground transition-colors"
+            >
+              {dict.footer.bottomOrders}
+            </Link>
           </div>
         </div>
       </div>

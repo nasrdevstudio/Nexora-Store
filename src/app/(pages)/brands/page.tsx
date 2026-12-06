@@ -1,53 +1,66 @@
-import { Badge } from '@/components/ui/badge'
-import { BrandsI } from '@/interfaces/allbrands'
-import { getAllBrands } from '@/services/productServices'
-import React from 'react'
-import { Award } from 'lucide-react'
-import BrandCard from '@/components/brands/BrandCard'
+import React from "react"
+import type { Metadata } from "next"
+import { getAllBrands, getProducts } from "@/services/productServices"
+import { BrandsI } from "@/interfaces/allbrands"
+import { ProductI } from "@/interfaces/product"
+import BrandsDirectoryClient from "@/components/brands/BrandsDirectoryClient"
+import { buildPageMetadata, getServerTranslations } from "@/i18n/server"
 
-export const dynamic = 'force-dynamic'
+export const dynamic = "force-dynamic"
 
-export default async function Brands() {
-  const data = await getAllBrands()
-  const { data: brands } = (data || {}) as { data: BrandsI[] }
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale, dict } = await getServerTranslations()
+  return buildPageMetadata({
+    path: "/brands",
+    title: dict.brands.pageTitle,
+    description: dict.brands.pageDescription,
+    locale,
+  })
+}
+
+export default async function BrandsPage() {
+  const [{ dict }, brandsRes, productsRes] = await Promise.all([
+    getServerTranslations(),
+    getAllBrands().catch(() => ({ data: [] })),
+    getProducts().catch(() => ({ data: [] })),
+  ])
+
+  const brands: BrandsI[] = Array.isArray(brandsRes?.data) ? brandsRes.data : []
+  const products: ProductI[] = Array.isArray(productsRes?.data)
+    ? productsRes.data
+    : []
+
+  const brandCounts: Record<string, number> = {}
+  for (const p of products) {
+    if (p.brand?._id) {
+      brandCounts[p.brand._id] = (brandCounts[p.brand._id] || 0) + 1
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors pb-16">
-      {/* Atmospheric Header */}
-      <header className="relative overflow-hidden border-b border-border/70 bg-gradient-to-b from-primary/10 via-background to-background py-14 px-5">
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl relative z-10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-sm">
-                <Award className="w-7 h-7" />
-              </div>
-              <div>
-                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Curated Brands</h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Discover premier labels and certified global lifestyle manufacturers
-                </p>
-              </div>
-            </div>
-            <Badge variant="secondary" className="self-start sm:self-auto text-sm px-3.5 py-1.5 rounded-full font-semibold border border-border whitespace-nowrap shrink-0">
-              {(brands || []).length} Official Brands
-            </Badge>
+    <main className="min-h-screen bg-background text-foreground pb-24">
+      <header className="border-b border-border bg-card/60 py-12 sm:py-16">
+        <div className="editorial-container flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="space-y-3 text-start max-w-2xl">
+            <p className="type-eyebrow text-brass">{dict.brands.eyebrow}</p>
+            <h1 className="type-h1">{dict.brands.heading}</h1>
+            <p className="type-secondary leading-relaxed">
+              {dict.brands.subtitle}
+            </p>
+          </div>
+
+          <div className="type-label text-muted-foreground border-t lg:border-t-0 pt-4 lg:pt-0 border-border">
+            <span className="text-foreground font-semibold tabular-nums">
+              {brands.length}
+            </span>{" "}
+            {dict.brands.registeredBrands}
           </div>
         </div>
       </header>
 
-      {/* Main Grid */}
-      <main className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl py-10">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
-          {(brands || []).map((brand: BrandsI, index: number) => (
-            <BrandCard
-              key={brand._id}
-              brand={brand}
-              priority={index < 8}
-            />
-          ))}
-        </div>
-      </main>
-    </div>
+      <section className="editorial-container pt-10 sm:pt-12">
+        <BrandsDirectoryClient brands={brands} brandCounts={brandCounts} />
+      </section>
+    </main>
   )
 }

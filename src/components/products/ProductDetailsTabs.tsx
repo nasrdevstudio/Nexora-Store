@@ -1,93 +1,85 @@
 "use client"
 
 import React, { useState } from "react"
-import {
-  FileText,
-  Layers,
-  Truck,
-  CheckCircle2,
-  ShieldCheck,
-  RotateCcw,
-  Clock,
-} from "lucide-react"
+import { CheckCircle2, Clock, RotateCcw, ShieldCheck } from "lucide-react"
 import { ProductI } from "@/interfaces/product"
+import { cn } from "@/lib/utils"
+import { useLanguage } from "@/provider/language-provider"
+import { translateCategoryName } from "@/i18n/config"
+import {
+  localizeBrandName,
+  localizeProductDescription,
+  localizeSubcategoryName,
+} from "@/i18n/catalog-localization"
 
 interface ProductDetailsTabsProps {
   product: ProductI
 }
 
 export default function ProductDetailsTabs({ product }: ProductDetailsTabsProps) {
+  const { locale, dict } = useLanguage()
   const [activeTab, setActiveTab] = useState<"overview" | "specs" | "shipping">("overview")
 
   return (
-    <div className="mt-12 pt-8 border-t border-border">
-      {/* Tabs Header */}
-      <div className="flex items-center gap-2 border-b border-border pb-px overflow-x-auto scrollbar-none">
-        <button
-          type="button"
-          onClick={() => setActiveTab("overview")}
-          className={`px-4 py-3 text-sm font-semibold border-b-2 -mb-px transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "overview"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Product Overview</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("specs")}
-          className={`px-4 py-3 text-sm font-semibold border-b-2 -mb-px transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "specs"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>Specifications</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("shipping")}
-          className={`px-4 py-3 text-sm font-semibold border-b-2 -mb-px transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "shipping"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Truck className="w-4 h-4" />
-          <span>Shipping & Warranty</span>
-        </button>
+    <div className="mt-16 pt-10 border-t border-border">
+      {/* Hairline Tabs */}
+      <div
+        role="tablist"
+        aria-label={dict.product.editorialNotes}
+        className="flex items-center gap-6 sm:gap-8 border-b border-border overflow-x-auto no-scrollbar"
+      >
+        {[
+          { id: "overview" as const, label: dict.product.tabsOverview },
+          { id: "specs" as const, label: dict.product.tabsSpecs },
+          { id: "shipping" as const, label: dict.product.tabsDelivery },
+        ].map((tab) => {
+          const active = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "py-3.5 type-label border-b-2 -mb-px transition-colors cursor-pointer whitespace-nowrap",
+                active
+                  ? "border-brass text-foreground font-semibold"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
       </div>
 
-      {/* Tabs Body */}
-      <div className="py-6">
+      {/* Tab Panels */}
+      <div className="py-8">
         {activeTab === "overview" && (
-          <div className="space-y-4 max-w-3xl">
-            <p className="text-muted-foreground text-sm sm:text-base leading-relaxed whitespace-pre-line">
-              {product.description || "No extended overview provided for this product."}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4">
-              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-card border border-border">
-                <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7 text-start space-y-4">
+              <p className="type-body text-muted-foreground whitespace-pre-line">
+                {localizeProductDescription(product, locale) ||
+                  dict.product.defaultDescription}
+              </p>
+            </div>
+            <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3 text-start">
+              <div className="p-4 border border-border bg-card flex items-start gap-3">
+                <CheckCircle2 className="w-4 h-4 text-brass shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-xs font-bold text-foreground">Verified Authenticity</h4>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    100% genuine merchandise sourced directly from official brand distributors.
+                  <h4 className="type-h4">{dict.product.provenanceTitle}</h4>
+                  <p className="type-secondary text-muted-foreground mt-1">
+                    {dict.product.provenanceBody}
                   </p>
                 </div>
               </div>
-
-              <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-card border border-border">
-                <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+              <div className="p-4 border border-border bg-card flex items-start gap-3">
+                <ShieldCheck className="w-4 h-4 text-brass shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-xs font-bold text-foreground">Quality Assured</h4>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Pre-inspected packaging to ensure damage-free doorstep delivery.
+                  <h4 className="type-h4">{dict.product.inspectionTitle}</h4>
+                  <p className="type-secondary text-muted-foreground mt-1">
+                    {dict.product.inspectionBody}
                   </p>
                 </div>
               </div>
@@ -96,75 +88,83 @@ export default function ProductDetailsTabs({ product }: ProductDetailsTabsProps)
         )}
 
         {activeTab === "specs" && (
-          <div className="max-w-2xl">
-            <div className="border border-border rounded-2xl overflow-hidden divide-y divide-border">
-              <div className="flex items-center justify-between p-3.5 bg-muted/30 text-xs">
-                <span className="text-muted-foreground font-medium">Brand</span>
-                <span className="font-bold text-foreground">{product.brand?.name || "Generic"}</span>
-              </div>
-              <div className="flex items-center justify-between p-3.5 text-xs">
-                <span className="text-muted-foreground font-medium">Category</span>
-                <span className="font-bold text-foreground">{product.category?.name || "General"}</span>
-              </div>
-              {product.subcategory?.length > 0 && (
-                <div className="flex items-center justify-between p-3.5 bg-muted/30 text-xs">
-                  <span className="text-muted-foreground font-medium">Subcategory</span>
-                  <span className="font-bold text-foreground">{product.subcategory[0]?.name}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between p-3.5 text-xs">
-                <span className="text-muted-foreground font-medium">Product ID (SKU)</span>
-                <span className="font-mono text-muted-foreground text-[11px]">{product._id}</span>
-              </div>
-              <div className="flex items-center justify-between p-3.5 bg-muted/30 text-xs">
-                <span className="text-muted-foreground font-medium">Stock Availability</span>
-                <span className="font-bold text-foreground">
-                  {product.quantity > 0 ? `${product.quantity} units ready in warehouse` : "Out of stock"}
+          <div className="max-w-2xl border border-border bg-card divide-y divide-border text-start">
+            <div className="flex items-center justify-between px-5 py-3.5 text-xs">
+              <span className="type-label text-muted-foreground">
+                {dict.product.specBrand}
+              </span>
+              <span className="font-semibold text-foreground">
+                {localizeBrandName(product.brand?.name, locale)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between px-5 py-3.5 text-xs">
+              <span className="type-label text-muted-foreground">
+                {dict.product.specDepartment}
+              </span>
+              <span className="font-semibold text-foreground">
+                {translateCategoryName(product.category?.name, locale)}
+              </span>
+            </div>
+            {product.subcategory?.length > 0 && (
+              <div className="flex items-center justify-between px-5 py-3.5 text-xs">
+                <span className="type-label text-muted-foreground">
+                  {dict.product.specSubcategories}
+                </span>
+                <span className="font-semibold text-foreground">
+                  {localizeSubcategoryName(product.subcategory[0]?.name, locale)}
                 </span>
               </div>
-              <div className="flex items-center justify-between p-3.5 text-xs">
-                <span className="text-muted-foreground font-medium">Customer Rating</span>
-                <span className="font-bold text-foreground">
-                  ★ {product.ratingsAverage} / 5 ({product.ratingsQuantity} ratings)
-                </span>
-              </div>
-              <div className="flex items-center justify-between p-3.5 bg-muted/30 text-xs">
-                <span className="text-muted-foreground font-medium">Items Delivered</span>
-                <span className="font-bold text-foreground">{product.sold} units sold</span>
-              </div>
+            )}
+            <div className="flex items-center justify-between px-5 py-3.5 text-xs">
+              <span className="type-label text-muted-foreground">
+                {dict.product.specSku}
+              </span>
+              <span dir="ltr" className="font-mono text-muted-foreground">
+                {product._id}
+              </span>
+            </div>
+            <div className="flex items-center justify-between px-5 py-3.5 text-xs">
+              <span className="type-label text-muted-foreground">
+                {dict.product.specStock}
+              </span>
+              <span className="font-mono tabular-nums font-semibold text-foreground">
+                {product.quantity > 0
+                  ? `${product.quantity} ${dict.product.specUnitsSuffix}`
+                  : dict.product.specOutOfStock}
+              </span>
+            </div>
+            <div className="flex items-center justify-between px-5 py-3.5 text-xs">
+              <span className="type-label text-muted-foreground">
+                {dict.product.specSold}
+              </span>
+              <span className="font-mono tabular-nums font-semibold text-foreground">
+                {product.sold || 0}
+              </span>
             </div>
           </div>
         )}
 
         {activeTab === "shipping" && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl">
-            <div className="p-4 rounded-2xl bg-card border border-border space-y-2">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <Clock className="w-5 h-5" />
-              </div>
-              <h4 className="text-sm font-bold">Rapid Express Dispatch</h4>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Orders placed before 2:00 PM are processed and handed to local couriers the same business day.
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-px bg-border border border-border text-start">
+            <div className="p-6 bg-card space-y-2.5">
+              <Clock className="w-4 h-4 text-brass" />
+              <h4 className="type-h3">{dict.product.deliveryCard1Title}</h4>
+              <p className="type-secondary text-muted-foreground">
+                {dict.product.deliveryCard1Body}
               </p>
             </div>
-
-            <div className="p-4 rounded-2xl bg-card border border-border space-y-2">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <RotateCcw className="w-5 h-5" />
-              </div>
-              <h4 className="text-sm font-bold">30-Day Hassle-Free Returns</h4>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Not satisfied with your order? Request a return or replacement directly from your account within 30 days.
+            <div className="p-6 bg-card space-y-2.5">
+              <RotateCcw className="w-4 h-4 text-brass" />
+              <h4 className="type-h3">{dict.product.deliveryCard2Title}</h4>
+              <p className="type-secondary text-muted-foreground">
+                {dict.product.deliveryCard2Body}
               </p>
             </div>
-
-            <div className="p-4 rounded-2xl bg-card border border-border space-y-2">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h4 className="text-sm font-bold">Official Buyer Protection</h4>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Full money-back guarantee if the item is broken, damaged, or significantly not as described.
+            <div className="p-6 bg-card space-y-2.5">
+              <ShieldCheck className="w-4 h-4 text-brass" />
+              <h4 className="type-h3">{dict.product.deliveryCard3Title}</h4>
+              <p className="type-secondary text-muted-foreground">
+                {dict.product.deliveryCard3Body}
               </p>
             </div>
           </div>

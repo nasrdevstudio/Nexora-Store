@@ -1,171 +1,237 @@
 "use client"
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { NexoraLogo } from '@/components/common/logo'
-import { Eye, EyeOff, ArrowRight } from 'lucide-react'
-import React, { useContext, useState } from 'react'
-import { useForm } from 'react-hook-form'
-import Link from 'next/link'
-import { zodResolver } from "@hookform/resolvers/zod"
-import { loginSchema, loginSchemaType } from '@/schema/auth.schema'
-import { Spinner } from '@/components/ui/spinner'
-import { useRouter } from 'next/navigation'
-import { signIn } from "next-auth/react"
-import { toast } from 'sonner'
-import { cartContext } from '@/provider/cart-provider'
-import { wishlistContext } from '@/provider/wishlist-provider'
 
-export default function Login() {
+import React, { Suspense, useContext, useMemo, useRef, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { signIn } from "next-auth/react"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { toast } from "sonner"
+import { AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react"
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { loginSchemaType } from "@/schema/auth.schema"
+import { createLoginSchema } from "@/i18n/localized-schemas"
+import { cartContext } from "@/provider/cart-provider"
+import { wishlistContext } from "@/provider/wishlist-provider"
+import { AuthShell } from "@/components/auth/AuthShell"
+import { sanitizeRelativeCallbackUrl } from "@/lib/validators"
+import { useLanguage } from "@/provider/language-provider"
+import { LocaleLink } from "@/components/common/LocaleLink"
+
+function LoginFormContent() {
+  const { dict, localizeHref } = useLanguage()
   const [showPassword, setShowPassword] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const submitLockRef = useRef(false)
   const { handleCart } = useContext(cartContext)
   const { handleWishlist } = useContext(wishlistContext)
-
   const router = useRouter()
+  const searchParams = useSearchParams()
 
-  const form = useForm({
-    resolver: zodResolver(loginSchema),
+  const callbackUrl = sanitizeRelativeCallbackUrl(
+    searchParams.get("callbackUrl"),
+    localizeHref("/account")
+  )
+  const sessionExpired = searchParams.get("expired") === "1"
+
+  const schema = useMemo(() => createLoginSchema(dict), [dict])
+
+  const form = useForm<loginSchemaType>({
+    resolver: zodResolver(schema),
     mode: "onTouched",
     defaultValues: {
       email: "",
       password: "",
-    }
+    },
   })
 
   async function handleLogin(values: loginSchemaType) {
-    const response = await signIn("credentials", {
-      email: values.email,
-      password: values.password,
-      redirect: false,
-    })
+    if (submitLockRef.current) return
+    submitLockRef.current = true
+    setAuthError(null)
 
-    if (response?.ok) {
-      toast.success("Logged in successfully", { position: 'top-center', duration: 3000 })
-      router.push("/products")
-      handleCart()
-      handleWishlist()
-    } else {
-      toast.error(response?.error || "Invalid credentials", { position: 'top-center', duration: 3000 })
+    try {
+      const response = await signIn("credentials", {
+        email: values.email.trim(),
+        password: values.password,
+        redirect: false,
+      })
+
+      if (response?.ok) {
+        toast.success(dict.toasts.signedInSuccess, {
+          position: "top-center",
+          duration: 3000,
+        })
+        handleCart()
+        handleWishlist()
+        router.push(localizeHref(callbackUrl))
+        router.refresh()
+      } else {
+        const msg = dict.toasts.incorrectCredentials
+        setAuthError(msg)
+        toast.error(msg, {
+          position: "top-center",
+          duration: 3500,
+        })
+      }
+    } catch {
+      const msg = dict.toasts.unableToConnect
+      setAuthError(msg)
+      toast.error(msg, { position: "top-center" })
+    } finally {
+      submitLockRef.current = false
     }
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-background text-foreground transition-colors px-4 py-16 relative overflow-hidden">
-      {/* Background Glow */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[450px] h-[450px] bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-
-      <Card className="w-full max-w-md rounded-3xl border border-border/80 bg-card/90 backdrop-blur-md shadow-2xl relative z-10 overflow-hidden">
-        <CardHeader className="space-y-3 pb-6 text-center">
-          {/* Logo */}
-          <Link href="/" className="inline-flex justify-center items-center gap-2.5 mx-auto">
-            <NexoraLogo size={42} withGlow className="shadow-lg shadow-purple-500/25" />
-            <span className="font-extrabold text-2xl tracking-tight">Nexora</span>
-          </Link>
-
-          {/* Title */}
-          <div>
-            <CardTitle className="text-2xl font-extrabold tracking-tight">Welcome back</CardTitle>
-            <CardDescription className="text-xs text-muted-foreground mt-1">
-              Sign in to access your cart, saved wishlist, and orders
-            </CardDescription>
+    <AuthShell
+      eyebrow={dict.auth.loginEyebrow}
+      title={dict.auth.loginTitle}
+      subtitle={dict.auth.loginSubtitle}
+      footer={
+        <p>
+          {dict.auth.loginFooterPrompt}{" "}
+          <LocaleLink
+            href="/register"
+            className="font-semibold text-foreground hover:text-brass underline"
+          >
+            {dict.auth.loginFooterLink}
+          </LocaleLink>
+        </p>
+      }
+    >
+      <div className="space-y-4">
+        {sessionExpired && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 p-3.5 border border-brass/50 bg-brass/10 text-xs text-foreground text-start"
+          >
+            <AlertCircle className="w-4 h-4 text-brass shrink-0 mt-0.5" />
+            <span>{dict.auth.loginExpiredBanner}</span>
           </div>
-        </CardHeader>
+        )}
 
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleLogin)} className="space-y-4">
+        {authError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 p-3.5 border border-destructive/40 bg-destructive/10 text-xs text-destructive text-start"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{authError}</span>
+          </div>
+        )}
 
-              {/* Email */}
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs font-semibold">Email Address</FormLabel>
-                    <FormControl>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(handleLogin)} className="space-y-5 text-start">
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="type-label">
+                    {dict.auth.emailLabel}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      dir="ltr"
+                      autoComplete="email"
+                      placeholder={dict.auth.emailPlaceholder}
+                      className="rounded-[2px] h-11 text-sm bg-background border-border"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage className="text-xs" />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center justify-between">
+                    <FormLabel className="type-label">
+                      {dict.auth.passwordLabel}
+                    </FormLabel>
+                    <LocaleLink
+                      href="/forgotpassword"
+                      className="type-caption text-brass hover:underline"
+                    >
+                      {dict.auth.forgotLink}
+                    </LocaleLink>
+                  </div>
+                  <FormControl>
+                    <div className="relative">
                       <Input
-                        type="email"
-                        placeholder="you@example.com"
-                        className="rounded-xl h-11 text-sm bg-background/50 border-border/70"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        placeholder={dict.auth.passwordLoginPlaceholder}
+                        className="rounded-[2px] h-11 text-sm bg-background border-border pe-10"
                         {...field}
                       />
-                    </FormControl>
-                    <FormMessage className="text-xs" />
-                  </FormItem>
-                )}
-              />
-
-              {/* Password */}
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem>
-                    <div className="flex items-center justify-between">
-                      <FormLabel className="text-xs font-semibold">Password</FormLabel>
-                      <Link
-                        href="/forgotpassword"
-                        className="text-xs text-primary hover:underline font-medium"
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={
+                          showPassword
+                            ? dict.auth.hidePasswordAria
+                            : dict.auth.showPasswordAria
+                        }
+                        className="absolute end-1 top-1/2 -translate-y-1/2 h-8 w-8 text-muted-foreground hover:text-foreground cursor-pointer"
+                        onClick={() => setShowPassword(!showPassword)}
                       >
-                        Forgot password?
-                      </Link>
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </Button>
                     </div>
-                    <FormControl>
-                      <div className="relative">
-                        <Input
-                          type={showPassword ? "text" : "password"}
-                          placeholder="••••••••"
-                          className="rounded-xl h-11 text-sm bg-background/50 border-border/70 pr-10"
-                          {...field}
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 text-muted-foreground hover:text-foreground cursor-pointer"
-                          onClick={() => setShowPassword(!showPassword)}
-                        >
-                          {showPassword ? (
-                            <EyeOff className="h-4 w-4" />
-                          ) : (
-                            <Eye className="h-4 w-4" />
-                          )}
-                        </Button>
-                      </div>
-                    </FormControl>
-                    <FormMessage className="text-xs" />
-                  </FormItem>
-                )}
-              />
+                  </FormControl>
+                  <FormMessage className="text-xs" />
+                </FormItem>
+              )}
+            />
 
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                disabled={form.formState.isSubmitting}
-                className="w-full rounded-xl h-11 text-sm font-semibold shadow-md shadow-primary/20 hover:shadow-primary/30 transition-all cursor-pointer mt-2"
-                size="lg"
-              >
-                {form.formState.isSubmitting ? (
-                  <Spinner className="w-4 h-4" />
-                ) : (
-                  <span className="inline-flex items-center gap-1.5">
-                    Sign In <ArrowRight className="w-4 h-4" />
-                  </span>
-                )}
-              </Button>
+            <Button
+              type="submit"
+              disabled={form.formState.isSubmitting}
+              className="w-full rounded-[2px] h-12 type-button cursor-pointer mt-2"
+            >
+              {form.formState.isSubmitting ? (
+                <Spinner className="w-4 h-4" />
+              ) : (
+                <span className="inline-flex items-center gap-2">
+                  <span>{dict.auth.loginButton}</span>
+                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                </span>
+              )}
+            </Button>
+          </form>
+        </Form>
+      </div>
+    </AuthShell>
+  )
+}
 
-              {/* Register Link */}
-              <div className="text-center text-xs text-muted-foreground pt-4 border-t border-border/60">
-                Don&apos;t have an account?{' '}
-                <Link href="/register" className="font-semibold text-primary hover:underline cursor-pointer">
-                  Create one now
-                </Link>
-              </div>
-            </form>
-          </Form>
-        </CardContent>
-      </Card>
-    </main>
+export default function Login() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[75vh] flex items-center justify-center bg-background">
+          <Spinner className="size-7 text-brass" />
+        </div>
+      }
+    >
+      <LoginFormContent />
+    </Suspense>
   )
 }

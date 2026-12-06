@@ -1,6 +1,7 @@
 export interface WishlistContextI {
-  
-  count: number;
-  handleWishlist: () => void;
+  count: number
+  wishlistIds: string[]
+  handleWishlist: () => Promise<void> | void
   isLoadingWishlist: boolean
+  hasHydratedWishlist: boolean
 }

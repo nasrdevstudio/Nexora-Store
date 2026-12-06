@@ -1,136 +1,222 @@
 "use client"
 
-import React, { useEffect, Suspense } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form"
+import { toast } from "sonner"
+import { AlertCircle, ArrowLeft, ArrowRight, RotateCw } from "lucide-react"
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { toast } from "sonner"
-import { verifyResetCode } from "@/actions/password.action"
-import { useRouter, useSearchParams } from "next/navigation"
-import { NexoraLogo } from "@/components/common/logo"
-import { VerifyCodeFormType, verifyCodeSchema } from "@/schema/verify-code.schema"
-import Link from "next/link"
-import { ArrowLeft, ArrowRight } from "lucide-react"
+import { forgotPassword, verifyResetCode } from "@/actions/password.action"
+import { VerifyCodeFormType } from "@/schema/verify-code.schema"
+import { createVerifyCodeSchema } from "@/i18n/localized-schemas"
+import { AuthShell } from "@/components/auth/AuthShell"
+import { useLanguage } from "@/provider/language-provider"
+import { localizeServerMessage } from "@/i18n/server-messages"
+import { LocaleLink } from "@/components/common/LocaleLink"
 
-function VerifyCodeContent() {
+const RECOVERY_EMAIL_KEY = "nexora_recovery_email"
+
+export default function VerifyCode() {
+  const { locale, dict, localizeHref } = useLanguage()
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const email = searchParams.get("email")
+  const [email, setEmail] = useState<string | null>(null)
+  const [checkedStorage, setCheckedStorage] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [resending, setResending] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+  const submitLockRef = useRef(false)
+
+  const schema = useMemo(() => createVerifyCodeSchema(dict), [dict])
 
   const form = useForm<VerifyCodeFormType>({
-    resolver: zodResolver(verifyCodeSchema),
+    resolver: zodResolver(schema),
     mode: "onTouched",
     defaultValues: { resetCode: "" },
   })
 
   useEffect(() => {
-    if (!email) {
-      router.push("/forgotpassword")
+    let stored: string | null = null
+    try {
+      stored = sessionStorage.getItem(RECOVERY_EMAIL_KEY)
+    } catch {
+      stored = null
     }
-  }, [email, router])
+    setEmail(stored)
+    setCheckedStorage(true)
+    if (!stored) {
+      router.replace(localizeHref("/forgotpassword"))
+    }
+  }, [router, localizeHref])
 
-  if (!email) {
-    return null
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  if (!checkedStorage || !email) {
+    return (
+      <div className="min-h-[75vh] flex items-center justify-center bg-background">
+        <Spinner className="size-7 text-brass" />
+      </div>
+    )
   }
 
   async function handleVerifyCode(values: VerifyCodeFormType) {
+    if (submitLockRef.current) return
+    submitLockRef.current = true
+    setErrorMessage(null)
+
     try {
       const data = await verifyResetCode(values.resetCode)
 
-      if (data.status === "Success") {
-        toast.success("Code verified successfully!", { position: "top-center" })
-        router.push(`/resetpassword?email=${encodeURIComponent(email as string)}`)
+      if (data?.status?.toLowerCase() === "success") {
+        toast.success(dict.toasts.codeVerified, { position: "top-center" })
+        router.push(localizeHref("/resetpassword"))
       } else {
-        toast.error(data.message || "Invalid code", { position: "top-center" })
+        const msg = localizeServerMessage(
+          data?.message,
+          locale,
+          dict.toasts.invalidCode
+        )
+        setErrorMessage(msg)
+        toast.error(msg, { position: "top-center" })
       }
     } catch (error) {
-      toast.error((error as Error)?.message || "Failed to verify code", { position: "top-center" })
+      const msg = localizeServerMessage(
+        (error as Error)?.message,
+        locale,
+        dict.toasts.codeVerifyFailed
+      )
+      setErrorMessage(msg)
+      toast.error(msg, { position: "top-center" })
+    } finally {
+      submitLockRef.current = false
+    }
+  }
+
+  async function handleResend() {
+    if (!email || resending || cooldown > 0) return
+    try {
+      setResending(true)
+      const data = await forgotPassword(email)
+      toast.success(
+        localizeServerMessage(data?.message, locale, dict.toasts.newCodeSent),
+        { position: "top-center" }
+      )
+      setCooldown(45)
+    } catch (error) {
+      toast.error(
+        localizeServerMessage(
+          (error as Error)?.message,
+          locale,
+          dict.toasts.resendFailed
+        ),
+        { position: "top-center" }
+      )
+    } finally {
+      setResending(false)
     }
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-background text-foreground transition-colors px-4 py-16 relative overflow-hidden">
-      {/* Background Glow */}
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[450px] h-[450px] bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-
-      <Card className="w-full max-w-md rounded-3xl border border-border/80 bg-card/90 backdrop-blur-md shadow-2xl relative z-10 overflow-hidden">
-        <CardHeader className="space-y-3 pb-6 text-center">
-          {/* Logo */}
-          <Link href="/" className="inline-flex justify-center items-center gap-2.5 mx-auto">
-            <NexoraLogo size={42} withGlow className="shadow-lg shadow-purple-500/25" />
-            <span className="font-extrabold text-2xl tracking-tight">Nexora</span>
-          </Link>
-
-          {/* Title */}
-          <div>
-            <CardTitle className="text-2xl font-extrabold tracking-tight">Verify Reset Code</CardTitle>
-            <CardDescription className="text-xs text-muted-foreground mt-1">
-              Enter the 6-digit verification code sent to <span className="font-semibold text-foreground">{email}</span>
-            </CardDescription>
+    <AuthShell
+      eyebrow={dict.auth.verifyEyebrow}
+      title={dict.auth.verifyTitle}
+      subtitle={`${dict.auth.verifySubtitlePrefix} ${email}`}
+      footer={
+        <LocaleLink
+          href="/forgotpassword"
+          className="inline-flex items-center gap-1.5 font-mono uppercase tracking-[0.14em] text-foreground hover:text-brass"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />
+          <span>{dict.auth.useDifferentEmail}</span>
+        </LocaleLink>
+      }
+    >
+      <div className="space-y-4">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 p-3.5 border border-destructive/40 bg-destructive/10 text-xs text-destructive text-start"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{errorMessage}</span>
           </div>
-        </CardHeader>
+        )}
 
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleVerifyCode)} className="space-y-4">
-              <FormField
-                control={form.control}
-                name="resetCode"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs font-semibold">Verification Code</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="123456"
-                        maxLength={6}
-                        className="rounded-xl h-12 text-center text-xl font-mono tracking-widest bg-background/50 border-border/70"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage className="text-xs" />
-                  </FormItem>
-                )}
-              />
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(handleVerifyCode)} className="space-y-5 text-start">
+            <FormField
+              control={form.control}
+              name="resetCode"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="type-label">
+                    {dict.auth.verifyCodeLabel}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      dir="ltr"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      placeholder="123456"
+                      maxLength={6}
+                      className="rounded-[2px] h-12 text-center text-xl font-mono tracking-[0.3em] bg-background border-border"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage className="text-xs" />
+                </FormItem>
+              )}
+            />
 
-              <Button
-                type="submit"
-                disabled={form.formState.isSubmitting}
-                className="w-full rounded-xl h-11 text-sm font-semibold shadow-md shadow-primary/20 hover:shadow-primary/30 transition-all cursor-pointer mt-2"
-                size="lg"
-              >
-                {form.formState.isSubmitting ? (
-                  <Spinner className="w-4 h-4" />
-                ) : (
-                  <span className="inline-flex items-center gap-1.5">
-                    Verify Code <ArrowRight className="w-4 h-4" />
-                  </span>
-                )}
-              </Button>
-            </form>
-          </Form>
-
-          <div className="text-center text-xs text-muted-foreground pt-4 mt-4 border-t border-border/60">
-            <Link
-              href="/forgotpassword"
-              className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline cursor-pointer"
+            <Button
+              type="submit"
+              disabled={form.formState.isSubmitting}
+              className="w-full rounded-[2px] h-12 type-button cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Forgot Password
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
-    </main>
-  )
-}
+              {form.formState.isSubmitting ? (
+                <Spinner className="w-4 h-4" />
+              ) : (
+                <span className="inline-flex items-center gap-2">
+                  <span>{dict.auth.verifyButton}</span>
+                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                </span>
+              )}
+            </Button>
 
-export default function VerifyCode() {
-  return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-background"><Spinner className="size-8" /></div>}>
-      <VerifyCodeContent />
-    </Suspense>
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending || cooldown > 0}
+                className="inline-flex items-center gap-1.5 type-label text-muted-foreground hover:text-foreground disabled:opacity-50 cursor-pointer"
+              >
+                <RotateCw className={`w-3 h-3 ${resending ? "animate-spin" : ""}`} />
+                <span>
+                  {cooldown > 0
+                    ? locale === "ar"
+                      ? `${dict.auth.resendCooldownPrefix} ${cooldown} ثانية`
+                      : `${dict.auth.resendCooldownPrefix} ${cooldown}s`
+                    : dict.auth.resendCode}
+                </span>
+              </button>
+            </div>
+          </form>
+        </Form>
+      </div>
+    </AuthShell>
   )
 }

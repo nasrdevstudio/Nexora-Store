@@ -1,228 +1,292 @@
-import React from 'react';
-import { Package, Calendar, CreditCard, MapPin, Truck, Check, Clock, ArrowRight, ShoppingBag } from 'lucide-react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
-
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
+import React from "react"
+import type { Metadata } from "next"
+import Image from "next/image"
+import Link from "next/link"
+import { redirect } from "next/navigation"
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+  ArrowRight,
+  Calendar,
+  Check,
+  Clock,
+  CreditCard,
+  MapPin,
+  Package,
+  Truck,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { getUserOrders } from "@/actions/order.action"
+import { getAuthenticatedUserContext } from "@/lib/auth"
+import { Order } from "@/interfaces/order"
+import {
+  formatLocalizedDate,
+  formatLocalizedPrice,
+  localizePath,
+  pickPluralForm,
+  translateCategoryName,
+} from "@/i18n/config"
+import {
+  localizeBrandName,
+  localizeProductTitle,
+} from "@/i18n/catalog-localization"
+import { buildPageMetadata, getServerTranslations } from "@/i18n/server"
+import { normalizeProductImageUrl } from "@/lib/images"
+import { AccountShell } from "@/components/account/AccountShell"
 
-import { getUserOrders } from '@/actions/order.action';
-import { getUserToken } from '@/lib/auth';
-import { Order } from '@/interfaces/order';
-import { jwtDecode } from 'jwt-decode';
-import { DecodedTokenI } from '@/interfaces/decodedtoken';
+export const dynamic = "force-dynamic"
 
-export const dynamic = 'force-dynamic';
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale, dict } = await getServerTranslations()
+  return buildPageMetadata({
+    path: "/allorders",
+    title: dict.orders.pageTitle,
+    description: dict.orders.pageSubtitle,
+    locale,
+  })
+}
 
 export default async function OrdersPage() {
-  const token = await getUserToken();
-  if (!token) {
-    redirect('/login');
+  const [{ locale, dict }, ctx] = await Promise.all([
+    getServerTranslations(),
+    getAuthenticatedUserContext(),
+  ])
+  if (!ctx) {
+    const callback = encodeURIComponent(localizePath("/allorders", locale))
+    redirect(`${localizePath("/login", locale)}?callbackUrl=${callback}`)
   }
 
-  let orders: Order[] = [];
+  let orders: Order[] = []
 
   try {
-    const decoded = jwtDecode<DecodedTokenI>(token);
-    const userId = decoded.id;
-
-    const ordersData = await getUserOrders(userId);
-    orders = ordersData || [];
+    orders = await getUserOrders()
   } catch (error) {
-    console.error(error);
+    console.error(error)
   }
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
 
   const getOrderStatus = (order: Order) => {
     if (order.isDelivered) {
       return {
-        label: 'Delivered',
-        className: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-        icon: Check
-      };
-    } else if (order.isPaid) {
-      return {
-        label: 'Processing',
-        className: 'bg-primary/10 text-primary border-primary/20',
-        icon: Truck
-      };
-    } else {
-      return {
-        label: 'Pending',
-        className: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-        icon: Clock
-      };
+        label: dict.orders.statusDelivered,
+        className: "border-success/40 bg-success/10 text-success",
+        icon: Check,
+      }
     }
-  };
-
-  const isEmpty = orders.length === 0;
+    if (order.isPaid) {
+      return {
+        label: dict.orders.statusPreparing,
+        className: "border-brass/40 bg-brass/10 text-brass",
+        icon: Truck,
+      }
+    }
+    return {
+      label: dict.orders.statusPending,
+      className: "border-border bg-muted text-muted-foreground",
+      icon: Clock,
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-background text-foreground transition-colors pb-16">
-      {/* Atmospheric Header */}
-      <header className="relative overflow-hidden border-b border-border/70 bg-gradient-to-b from-primary/10 via-background to-background py-14 px-5">
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl relative z-10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-sm">
-                <Package className="w-7 h-7" />
-              </div>
-              <div>
-                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Order History</h1>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Track live shipments, view past receipts, and manage deliveries
-                </p>
-              </div>
-            </div>
-            <Badge variant="secondary" className="self-start sm:self-auto text-sm px-3.5 py-1.5 rounded-full font-mono font-semibold border border-border whitespace-nowrap shrink-0">
-              {orders.length} {orders.length === 1 ? 'order placed' : 'orders placed'}
-            </Badge>
-          </div>
+    <AccountShell
+      eyebrow={dict.orders.eyebrow}
+      title={dict.orders.pageTitle}
+      subtitle={dict.orders.pageSubtitle}
+      memberName={ctx.name}
+      memberEmail={ctx.email}
+      headerAction={
+        <div className="type-label text-muted-foreground">
+          <span className="text-foreground font-semibold tabular-nums">
+            {orders.length}
+          </span>{" "}
+          {pickPluralForm(
+            orders.length,
+            dict.orders.ordersPlacedSingular,
+            dict.orders.ordersPlacedPlural,
+            locale
+          )}
         </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl py-10">
-        {isEmpty ? (
-          <section className="flex flex-col items-center justify-center py-20 text-center max-w-md mx-auto">
-            <div className="w-24 h-24 rounded-3xl bg-muted/60 border border-border flex items-center justify-center mb-6 shadow-sm">
-              <Package className="w-12 h-12 text-muted-foreground" />
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">No Orders Yet</h2>
-            <p className="text-muted-foreground text-sm mb-8 leading-relaxed">
-              When you complete an order, its real-time shipping updates and receipt items will appear here.
+      }
+    >
+      {orders.length === 0 ? (
+        <div className="py-16 px-6 border border-border bg-card text-center space-y-6">
+          <div className="w-14 h-14 mx-auto border border-border bg-background flex items-center justify-center text-muted-foreground">
+            <Package className="w-6 h-6" strokeWidth={1.5} />
+          </div>
+          <div className="space-y-2 max-w-md mx-auto">
+            <h2 className="type-h2">{dict.orders.emptyTitle}</h2>
+            <p className="type-secondary leading-relaxed">
+              {dict.orders.emptyBody}
             </p>
-            <Button asChild size="lg" className="rounded-full px-8 py-6 font-semibold shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all cursor-pointer">
-              <Link href="/products" className="inline-flex items-center gap-2">
-                <ShoppingBag className="w-4 h-4" />
-                Browse Catalog
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </Button>
-          </section>
-        ) : (
-          <div className="space-y-6">
-            {orders.map((order) => {
-              const status = getOrderStatus(order);
-              const StatusIcon = status.icon;
-
-              return (
-                <Card key={order._id} className="overflow-hidden rounded-2xl border border-border/80 bg-card hover:border-primary/40 hover:shadow-xl transition-all duration-300">
-                  <CardHeader className="bg-muted/30 border-b border-border/60 p-5 sm:p-6">
-                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <CardTitle className="text-lg sm:text-xl font-bold font-mono tracking-tight">
-                            Order #{order._id.slice(-8).toUpperCase()}
-                          </CardTitle>
-                          <Badge variant="outline" className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full border ${status.className}`}>
-                            <StatusIcon className="w-3.5 h-3.5" />
-                            {status.label}
-                          </Badge>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                          <div className="flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5" />
-                            <span>{formatDate(order.createdAt)}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <CreditCard className="w-3.5 h-3.5" />
-                            <span className="capitalize">{order.paymentMethodType}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5" />
-                            <span>{order.shippingAddress.city}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-left md:text-right">
-                        <div className="text-xs text-muted-foreground mb-0.5">Total Paid</div>
-                        <div className="text-2xl font-extrabold text-foreground">
-                          EGP {order.totalOrderPrice.toFixed(2)}
-                        </div>
-                      </div>
+          </div>
+          <Button
+            asChild
+            className="rounded-[2px] h-11 px-8 type-button cursor-pointer gap-2"
+          >
+            <Link href={localizePath("/products", locale)}>
+              <span>{dict.common.exploreCatalog}</span>
+              <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+            </Link>
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {orders.map((order) => {
+            const status = getOrderStatus(order)
+            const StatusIcon = status.icon
+            return (
+              <article
+                key={order._id}
+                className="border border-border bg-card overflow-hidden"
+              >
+                {/* Receipt Header */}
+                <div className="px-6 py-5 border-b border-border bg-muted/25 flex flex-col md:flex-row md:items-center justify-between gap-4 text-start">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h2 className="font-mono text-sm sm:text-base font-semibold tracking-wider text-foreground">
+                        {dict.orders.orderPrefix}{" "}
+                        <bdi dir="ltr" className="font-mono">
+                          #{order._id.slice(-8).toUpperCase()}
+                        </bdi>
+                      </h2>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 border type-eyebrow ${status.className}`}
+                      >
+                        <StatusIcon className="w-3 h-3" />
+                        <span>{status.label}</span>
+                      </span>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 border type-eyebrow ${
+                          order.isPaid
+                            ? "border-success/40 bg-success/10 text-success"
+                            : "border-border bg-background text-muted-foreground"
+                        }`}
+                      >
+                        {order.isPaid
+                          ? dict.orders.statusPaid
+                          : dict.orders.statusAwaitingSettlement}
+                      </span>
                     </div>
-                  </CardHeader>
 
-                  <CardContent className="p-5 sm:p-6 space-y-6">
-                    {/* Order Items */}
-                    <div className="divide-y divide-border/50">
-                      {order.cartItems.map((item) => (
-                        <div key={item._id} className="flex gap-4 py-4 first:pt-0 last:pb-0 items-center">
-                          <Link href={`/products/${item.product._id}`} className="relative w-20 h-20 shrink-0 rounded-xl overflow-hidden bg-muted/40 border border-border/60">
-                            <Image
-                              src={item.product.imageCover}
-                              alt={item.product.title}
-                              fill
-                              className="object-cover hover:scale-105 transition-transform duration-300"
-                              sizes="80px"
-                            />
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 type-caption text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-brass" />
+                        <span>
+                          {formatLocalizedDate(order.createdAt, locale, "short")}
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-brass" />
+                        <span>
+                          {order.paymentMethodType === "card"
+                            ? dict.orders.methodCard
+                            : dict.orders.methodCash}
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-brass" />
+                        <span>{order.shippingAddress?.city}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between md:justify-end gap-5">
+                    <div className="text-start md:text-end">
+                      <p className="type-eyebrow text-muted-foreground">
+                        {dict.orders.totalSettled}
+                      </p>
+                      <p className="type-price text-xl sm:text-2xl mt-0.5">
+                        {formatLocalizedPrice(order.totalOrderPrice, locale)}
+                      </p>
+                    </div>
+                    <Button
+                      asChild
+                      variant="outline"
+                      size="sm"
+                      className="rounded-[2px] h-9 px-3.5 type-eyebrow gap-1.5 shrink-0"
+                    >
+                      <Link href={localizePath(`/allorders/${order._id}`, locale)}>
+                        <span>{dict.orders.receiptBtn}</span>
+                        <ArrowRight className="w-3 h-3 rtl:rotate-180" />
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Line Items Preview */}
+                <div className="p-6 space-y-5">
+                  <div className="divide-y divide-border/70">
+                    {order.cartItems.map((item) => {
+                      const coverImage = normalizeProductImageUrl(
+                        item.product.imageCover
+                      )
+                      return (
+                        <div
+                          key={item._id}
+                          className="flex items-center gap-4 py-3.5 first:pt-0 last:pb-0 text-start"
+                        >
+                          <Link
+                            href={localizePath(`/products/${item.product._id}`, locale)}
+                            className="relative w-14 h-18 shrink-0 bg-plinth border border-border/60 overflow-hidden"
+                          >
+                            {coverImage && (
+                              <Image
+                                src={coverImage}
+                                alt={localizeProductTitle(item.product, locale)}
+                                fill
+                                sizes="56px"
+                                className="object-contain p-1.5"
+                              />
+                            )}
                           </Link>
 
-                          <div className="flex-1 min-w-0">
-                            <Link href={`/products/${item.product._id}`}>
-                              <h3 className="font-semibold text-sm sm:text-base hover:text-primary transition-colors line-clamp-1">
-                                {item.product.title}
-                              </h3>
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <p className="type-eyebrow text-brass">
+                              {item.product.brand?.name
+                                ? localizeBrandName(item.product.brand.name, locale)
+                                : translateCategoryName(item.product.category?.name, locale)}
+                            </p>
+                            <Link
+                              href={localizePath(`/products/${item.product._id}`, locale)}
+                              className="text-sm font-medium text-foreground hover:text-brass transition-colors line-clamp-1 block"
+                            >
+                              {localizeProductTitle(item.product, locale)}
                             </Link>
-                            <p className="text-xs text-muted-foreground mt-0.5">{item.product.brand.name}</p>
-                            <div className="flex items-center gap-4 mt-2 text-xs">
-                              <span className="text-muted-foreground font-medium">Qty: {item.count}</span>
-                              <span className="font-bold text-foreground">EGP {item.price.toFixed(2)}</span>
+                            <div className="flex items-center gap-4 text-xs font-mono text-muted-foreground tabular-nums">
+                              <span>
+                                {dict.orders.qtyPrefix}: {item.count}
+                              </span>
+                              <span className="text-foreground font-semibold">
+                                {formatLocalizedPrice(item.price, locale)}
+                              </span>
                             </div>
                           </div>
                         </div>
-                      ))}
+                      )
+                    })}
+                  </div>
+
+                  {/* Shipping Destination */}
+                  <div className="p-4 border border-border bg-background flex items-start gap-3 text-start">
+                    <MapPin className="w-4 h-4 text-brass shrink-0 mt-0.5" />
+                    <div className="text-xs space-y-0.5">
+                      <p className="type-eyebrow text-muted-foreground">
+                        {dict.orders.deliveryDestination}
+                      </p>
+                      <p className="text-foreground font-medium">
+                        {order.shippingAddress?.details}
+                      </p>
+                      <p className="text-muted-foreground type-caption">
+                        {order.shippingAddress?.city} ·{" "}
+                        <bdi dir="ltr" className="font-mono">
+                          {order.shippingAddress?.phone}
+                        </bdi>
+                      </p>
                     </div>
-
-                    <Separator className="border-border/60" />
-
-                    {/* Shipping Address */}
-                    <div className="bg-muted/20 border border-border/60 p-4 rounded-xl flex items-start gap-3">
-                      <div className="p-2 rounded-lg bg-background border border-border/60 text-muted-foreground shrink-0">
-                        <MapPin className="w-4 h-4" />
-                      </div>
-                      <div className="text-xs space-y-0.5">
-                        <h4 className="font-semibold text-foreground">Shipping Destination</h4>
-                        <p className="text-muted-foreground">{order.shippingAddress.details}</p>
-                        <p className="text-muted-foreground font-medium">{order.shippingAddress.city} • Phone: {order.shippingAddress.phone}</p>
-                      </div>
-                    </div>
-                  </CardContent>
-
-                  <CardFooter className="bg-muted/20 border-t border-border/60 px-5 sm:px-6 py-3.5 flex justify-between items-center text-xs text-muted-foreground gap-2">
-                    <span className="whitespace-nowrap">
-                      {order.cartItems.length} {order.cartItems.length === 1 ? 'item' : 'items'} in shipment
-                    </span>
-                    <Button variant="ghost" size="sm" asChild className="text-xs hover:text-primary">
-                      <Link href="/products">Order More</Link>
-                    </Button>
-                  </CardFooter>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </main>
-    </div>
-  );
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </AccountShell>
+  )
 }

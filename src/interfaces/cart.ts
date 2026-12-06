@@ -2,6 +2,7 @@ import { ProductI } from "./product"
 
 export interface CartI {
     status: string
+    message?: string
     numOfCartItems: number
     cartId: string
     data: CartDataI

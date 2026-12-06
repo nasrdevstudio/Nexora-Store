@@ -1,13 +1,16 @@
 "use client"
 
-import React, { useContext, useState } from "react"
-import { Button } from "@/components/ui/button"
+import React, { useContext, useEffect, useState } from "react"
 import { Heart } from "lucide-react"
-import { Spinner } from "@/components/ui/spinner"
-import { toast } from "sonner"
 import { useRouter } from "next/navigation"
-import { addToWishlist } from "@/actions/wishlist.action"
+import { useSession } from "next-auth/react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { addToWishlist, removeFromWishlist } from "@/actions/wishlist.action"
 import { wishlistContext } from "@/provider/wishlist-provider"
+import { useLanguage } from "@/provider/language-provider"
+import { cn } from "@/lib/utils"
 
 interface AddWishlistButtonProps {
   prodId: string
@@ -21,23 +24,51 @@ export default function AddWishlistButton({
   variant = "floating",
 }: AddWishlistButtonProps) {
   const router = useRouter()
-  const [isLoading, setIsLoading] = useState(false)
-  const [isSaved, setIsSaved] = useState(false)
-  const { handleWishlist } = useContext(wishlistContext)
+  const { data: session, status } = useSession()
+  const { dict, localizeHref } = useLanguage()
+  const { wishlistIds, handleWishlist } = useContext(wishlistContext)
+  const persistedSaved = wishlistIds.includes(prodId)
 
-  async function addProductToWishlist(productId: string) {
+  const [isLoading, setIsLoading] = useState(false)
+  const [optimisticSaved, setOptimisticSaved] = useState(persistedSaved)
+
+  useEffect(() => {
+    setOptimisticSaved(persistedSaved)
+  }, [persistedSaved])
+
+  async function toggleWishlist(productId: string) {
+    if (isLoading) return
+    if (status !== "authenticated" || !session?.user) {
+      toast.error(dict.toasts.signInRequiredWishlist, {
+        position: "top-center",
+      })
+      router.push(localizeHref("/login"))
+      return
+    }
+    const nextState = !optimisticSaved
     try {
       setIsLoading(true)
-      const response = await addToWishlist(productId)
+      setOptimisticSaved(nextState)
 
-      if (response.status === "success") {
-        setIsSaved(true)
-        toast.success(response.message || "Added to wishlist", { position: "top-center" })
+      const response = nextState
+        ? await addToWishlist(productId)
+        : await removeFromWishlist(productId)
+
+      if (response?.status === "success") {
+        toast.success(
+          nextState ? dict.toasts.wishlistSaved : dict.toasts.wishlistRemoved,
+          { position: "top-center" }
+        )
+        await handleWishlist()
+      } else {
+        setOptimisticSaved(!nextState)
       }
-      handleWishlist()
-    } catch (error) {
-      toast.error((error as Error).message || "Failed to add to wishlist", { position: "top-center" })
-      router.push("/login")
+    } catch {
+      setOptimisticSaved(!nextState)
+      toast.error(dict.toasts.signInRequiredWishlist, {
+        position: "top-center",
+      })
+      router.push(localizeHref("/login"))
     } finally {
       setIsLoading(false)
     }
@@ -45,8 +76,12 @@ export default function AddWishlistButton({
 
   const baseClasses =
     variant === "floating"
-      ? "size-8 sm:size-9 rounded-full bg-background/90 backdrop-blur-md border border-border/80 text-muted-foreground hover:text-rose-500 hover:border-rose-500/40 hover:bg-rose-500/10 shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer p-0 shrink-0"
-      : "size-10 sm:size-11 rounded-xl border border-border/80 bg-background text-muted-foreground hover:text-rose-500 hover:border-rose-500/40 hover:bg-rose-500/10 transition-colors cursor-pointer p-0 shrink-0"
+      ? "size-10 sm:size-8 rounded-[2px] bg-background/90 backdrop-blur-sm border border-border/80 text-foreground hover:border-foreground transition-all cursor-pointer p-0 shrink-0"
+      : "size-12 rounded-[2px] border border-border bg-card text-foreground hover:border-foreground transition-colors cursor-pointer p-0 shrink-0"
+
+  const label = optimisticSaved
+    ? dict.common.removeFromWishlist
+    : dict.common.saveToWishlist
 
   return (
     <Button
@@ -57,19 +92,22 @@ export default function AddWishlistButton({
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        addProductToWishlist(prodId)
+        toggleWishlist(prodId)
       }}
-      className={`${baseClasses} ${className}`}
-      title="Save to Wishlist"
-      aria-label="Save to Wishlist"
+      className={cn(baseClasses, className)}
+      title={label}
+      aria-label={label}
+      aria-pressed={optimisticSaved}
     >
       {isLoading ? (
-        <Spinner className="w-4 h-4" />
+        <Spinner className="w-3.5 h-3.5" />
       ) : (
         <Heart
-          className={`w-4 h-4 transition-colors ${
-            isSaved ? "fill-rose-500 text-rose-500" : ""
-          }`}
+          strokeWidth={1.6}
+          className={cn(
+            "w-4 h-4 transition-colors",
+            optimisticSaved ? "fill-destructive text-destructive" : "text-foreground"
+          )}
         />
       )}
     </Button>

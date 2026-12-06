@@ -1,184 +1,253 @@
 "use client"
 
-import { Minus, Plus, Trash2 } from 'lucide-react'
-import Image from 'next/image'
-import Link from 'next/link'
-import React, { useContext, useState } from 'react'
-import { Button } from '../ui/button'
-import { Badge } from '../ui/badge'
-import { CartProductI } from '@/interfaces/cart'
-import { deleteCartProduct, updateCartProductCount } from '@/actions/cart.action'
-import { toast } from 'sonner'
-import { Spinner } from '../ui/spinner'
-import { cartContext } from '@/provider/cart-provider'
+import React, { useContext, useRef, useState } from "react"
+import Image from "next/image"
+import { Minus, Plus, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Spinner } from "@/components/ui/spinner"
+import { CartDataI, CartProductI } from "@/interfaces/cart"
+import { deleteCartProduct, updateCartProductCount } from "@/actions/cart.action"
+import { cartContext } from "@/provider/cart-provider"
+import { isFashionCategory } from "@/lib/pricing"
+import { normalizeProductImageUrl } from "@/lib/images"
+import { formatLocalizedPrice, translateCategoryName } from "@/i18n/config"
+import {
+  localizeBrandName,
+  localizeProductTitle,
+} from "@/i18n/catalog-localization"
+import { localizeServerMessage } from "@/i18n/server-messages"
+import { useLanguage } from "@/provider/language-provider"
+import { LocaleLink } from "@/components/common/LocaleLink"
 
 interface CartItemProps {
-    product: CartProductI;
-    setProducts: (products: CartProductI[]) => void;
+  product: CartProductI
+  setProducts: (products: CartProductI[]) => void
+  onCartUpdated?: (data: CartDataI | null) => void
 }
 
-export default function CartItem({ product, setProducts }: CartItemProps) {
-    const [isLoading, setIsLoading] = useState(false)
-    const { handleCart } = useContext(cartContext)
+export default function CartItem({ product, setProducts, onCartUpdated }: CartItemProps) {
+  const { locale, dict } = useLanguage()
+  const [isLoading, setIsLoading] = useState(false)
+  const mutationLockRef = useRef(false)
+  const { handleCart, syncCartData } = useContext(cartContext)
 
-    async function deleteProduct(productId: string) {
-        try {
-            setIsLoading(true)
-            const data = await deleteCartProduct(productId)
+  const stockCeiling =
+    typeof product.product?.quantity === "number" && product.product.quantity > 0
+      ? product.product.quantity
+      : undefined
+  const atStockLimit =
+    stockCeiling !== undefined && product.count >= stockCeiling
 
-            if (data.status === "success") {
-                toast.success("Product removed from cart", { position: "top-center" })
+  async function deleteProduct(productId: string) {
+    if (mutationLockRef.current) return
+    mutationLockRef.current = true
+    try {
+      setIsLoading(true)
+      const data = await deleteCartProduct(productId)
+
+      if (data?.status === "success") {
+        toast.success(dict.toasts.bagRemoved, { position: "top-center" })
+      }
+      const nextProducts = data?.data?.products || []
+      setProducts(nextProducts)
+      onCartUpdated?.(data?.data || null)
+      syncCartData(data?.data || null)
+      await handleCart()
+    } catch (error) {
+      toast.error(
+        localizeServerMessage(
+          (error as Error)?.message,
+          locale,
+          dict.toasts.removeBagError
+        ),
+        { position: "top-center" }
+      )
+    } finally {
+      setIsLoading(false)
+      mutationLockRef.current = false
+    }
+  }
+
+  async function updateProductCount(id: string, newCount: number) {
+    if (mutationLockRef.current) return
+    if (stockCeiling !== undefined && newCount > stockCeiling) {
+      toast.info(`${dict.toasts.maxStockPrefix} (${stockCeiling})`, {
+        position: "top-center",
+      })
+      return
+    }
+    mutationLockRef.current = true
+    try {
+      setIsLoading(true)
+      const response = await updateCartProductCount(id, newCount)
+
+      toast.success(dict.toasts.qtyUpdated, { position: "top-center" })
+      const nextProducts = response?.data?.products || []
+      setProducts(nextProducts)
+      onCartUpdated?.(response?.data || null)
+      syncCartData(response?.data || null)
+      await handleCart()
+    } catch (error) {
+      toast.error(
+        localizeServerMessage(
+          (error as Error)?.message,
+          locale,
+          dict.toasts.qtyUpdateError
+        ),
+        { position: "top-center" }
+      )
+    } finally {
+      setIsLoading(false)
+      mutationLockRef.current = false
+    }
+  }
+
+  const productId = product.product?._id
+  const productTitle = localizeProductTitle(product.product, locale)
+  const rawCategoryName = product.product?.category?.name
+  const categoryName = rawCategoryName
+    ? translateCategoryName(rawCategoryName, locale)
+    : dict.nav.catalog
+  const brandName = product.product?.brand?.name
+    ? localizeBrandName(product.product.brand.name, locale)
+    : undefined
+  const fashion = isFashionCategory(rawCategoryName)
+  const coverImage = normalizeProductImageUrl(product.product?.imageCover)
+
+  return (
+    <article className="group flex flex-col sm:flex-row gap-5 p-5 sm:p-6 bg-card border border-border hover:border-foreground/40 transition-colors">
+      {/* Thumbnail */}
+      <LocaleLink
+        href={`/products/${productId}`}
+        className="relative w-full sm:w-32 h-44 sm:h-40 shrink-0 bg-plinth border border-border/60 overflow-hidden"
+      >
+        {coverImage && (
+          <Image
+            src={coverImage}
+            alt={productTitle}
+            fill
+            sizes="(max-width: 640px) 100vw, 128px"
+            priority
+            className={
+              fashion
+                ? "object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
+                : "object-contain p-3 mix-blend-multiply group-hover:scale-[1.04] transition-transform duration-300"
             }
-            setProducts(data.data.products)
-            handleCart()
-        } catch (error) {
-            console.error(error)
-            toast.error("Error removing product", { position: "top-center" })
-        } finally {
-            setIsLoading(false)
-        }
-    }
+          />
+        )}
+      </LocaleLink>
 
-    async function updateProductCount(id: string, newCount: number) {
-        try {
-            setIsLoading(true)
-            const response = await updateCartProductCount(id, newCount)
+      {/* Details & Stepper */}
+      <div className="flex-1 flex flex-col justify-between min-w-0 text-start">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 type-eyebrow">
+            <span className="text-brass">{brandName || categoryName}</span>
+            {brandName && (
+              <>
+                <span className="text-border">·</span>
+                <span className="text-muted-foreground">{categoryName}</span>
+              </>
+            )}
+          </div>
 
-            toast.success("Quantity updated", { position: "top-center" })
-            setProducts(response.data.products)
-            handleCart()
-        } catch (error) {
-            console.error(error)
-            toast.error("Error updating quantity", { position: "top-center" })
-        } finally {
-            setIsLoading(false)
-        }
-    }
+          <LocaleLink
+            href={`/products/${productId}`}
+            className="type-product-title text-xl sm:text-2xl hover:text-brass transition-colors line-clamp-2 leading-snug block"
+            title={productTitle}
+          >
+            {productTitle}
+          </LocaleLink>
 
-    const itemTotal = (product.price * product.count).toLocaleString()
-    const unitPrice = product.price.toLocaleString()
-    const productId = product.product?._id
-    const productTitle = product.product?.title || "Product Item"
-    const categoryName = product.product?.category?.name || "Catalog"
-    const brandName = product.product?.brand?.name
+          <p className="type-caption text-success pt-0.5">
+            {dict.cart.inStockDispatch}
+            {atStockLimit
+              ? ` (${dict.cart.maxStockNotePrefix} ${stockCeiling} ${dict.cart.maxStockNoteSuffix})`
+              : ""}
+          </p>
+        </div>
 
-    return (
-        <article className="group relative flex flex-col sm:flex-row gap-5 p-5 md:p-6 bg-card text-card-foreground rounded-2xl border border-border hover:border-foreground/20 hover:shadow-md transition-all duration-200">
-            {/* Product Image with link */}
-            <Link
-                href={`/products/${productId}`}
-                className="relative w-full sm:w-36 h-36 shrink-0 bg-muted rounded-xl overflow-hidden border border-border/60 group-hover:border-foreground/30 transition-colors"
-            >
-                <Image
-                    src={product.product?.imageCover || "/placeholder.png"}
-                    alt={productTitle}
-                    fill
-                    sizes="(max-width: 640px) 100vw, 144px"
-                    className="object-cover group-hover:scale-105 transition-transform duration-300"
-                    priority
-                />
-            </Link>
+        {/* Bottom Controls */}
+        <div className="flex flex-wrap items-end justify-between gap-4 mt-5 pt-4 border-t border-border/60">
+          <div className="flex items-center gap-3">
+            {/* Architectural Stepper */}
+            <div className="inline-flex items-center border border-border bg-background">
+              <Button
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  if (product.count <= 1) {
+                    deleteProduct(productId)
+                  } else {
+                    updateProductCount(productId, product.count - 1)
+                  }
+                }}
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 rounded-none hover:bg-muted transition cursor-pointer disabled:opacity-40"
+                title={
+                  product.count <= 1
+                    ? dict.cart.removeItemAria
+                    : dict.cart.decreaseQtyAria
+                }
+                aria-label={
+                  product.count <= 1
+                    ? dict.cart.removeItemAria
+                    : dict.cart.decreaseQtyAria
+                }
+              >
+                {product.count <= 1 ? (
+                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                ) : (
+                  <Minus className="h-3.5 w-3.5" />
+                )}
+              </Button>
 
-            {/* Product Information & Controls */}
-            <div className="flex-1 flex flex-col justify-between min-w-0">
-                <div className="space-y-1.5">
-                    {/* Category & Brand Badges */}
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary" className="text-[11px] font-medium tracking-wide uppercase px-2 py-0.5 rounded-md">
-                            {categoryName}
-                        </Badge>
-                        {brandName && (
-                            <span className="text-xs text-muted-foreground font-medium">
-                                by <span className="text-foreground">{brandName}</span>
-                            </span>
-                        )}
-                    </div>
+              <span className="text-xs font-mono font-semibold min-w-[2.5rem] text-center tabular-nums">
+                {isLoading ? <Spinner className="h-3.5 w-3.5 inline" /> : product.count}
+              </span>
 
-                    {/* Title */}
-                    <Link
-                        href={`/products/${productId}`}
-                        className="font-semibold text-base sm:text-lg hover:underline transition-colors line-clamp-2 leading-snug"
-                        title={productTitle}
-                    >
-                        {productTitle}
-                    </Link>
-
-                    {/* Stock Status */}
-                    <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium pt-0.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>In Stock • Ready to ship</span>
-                    </div>
-                </div>
-
-                {/* Bottom Row: Stepper & Pricing */}
-                <div className="flex flex-wrap items-end justify-between gap-4 mt-5 pt-3 border-t border-border/60">
-                    {/* Stepper + Remove combo */}
-                    <div className="flex items-center gap-3">
-                        {/* Quantity Stepper Pill */}
-                        <div className="inline-flex items-center gap-1 bg-muted/60 dark:bg-neutral-900/80 p-1 rounded-full border border-border">
-                            <Button
-                                disabled={isLoading}
-                                onClick={() => {
-                                    if (product.count <= 1) {
-                                        deleteProduct(productId)
-                                    } else {
-                                        updateProductCount(productId, product.count - 1)
-                                    }
-                                }}
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 rounded-full hover:bg-background transition cursor-pointer disabled:opacity-50"
-                                title={product.count <= 1 ? "Remove item" : "Decrease quantity"}
-                            >
-                                {product.count <= 1 ? (
-                                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                                ) : (
-                                    <Minus className="h-3.5 w-3.5" />
-                                )}
-                            </Button>
-
-                            <span className="text-sm font-bold min-w-[2.25rem] text-center font-mono tabular-nums">
-                                {isLoading ? <Spinner className="h-3.5 w-3.5 inline" /> : product.count}
-                            </span>
-
-                            <Button
-                                disabled={isLoading}
-                                onClick={() => updateProductCount(productId, product.count + 1)}
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 rounded-full hover:bg-background transition cursor-pointer disabled:opacity-50"
-                                title="Increase quantity"
-                            >
-                                <Plus className="h-3.5 w-3.5" />
-                            </Button>
-                        </div>
-
-                        {/* Direct Remove Action */}
-                        <Button
-                            onClick={() => deleteProduct(productId)}
-                            disabled={isLoading}
-                            variant="ghost"
-                            size="sm"
-                            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 h-8 px-2.5 rounded-lg text-xs transition cursor-pointer hidden sm:inline-flex"
-                        >
-                            <Trash2 className="h-3.5 w-3.5 mr-1" />
-                            Remove
-                        </Button>
-                    </div>
-
-                    {/* Price Block */}
-                    <div className="text-right">
-                        <p className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                            EGP {itemTotal}
-                        </p>
-                        {product.count > 1 && (
-                            <p className="text-xs text-muted-foreground font-mono">
-                                EGP {unitPrice} each
-                            </p>
-                        )}
-                    </div>
-                </div>
+              <Button
+                type="button"
+                disabled={isLoading || atStockLimit}
+                onClick={() => updateProductCount(productId, product.count + 1)}
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 rounded-none hover:bg-muted transition cursor-pointer disabled:opacity-40"
+                title={
+                  atStockLimit
+                    ? dict.toasts.maxStockPrefix
+                    : dict.cart.increaseQtyAria
+                }
+                aria-label={dict.cart.increaseQtyAria}
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </Button>
             </div>
-        </article>
-    )
+
+            <button
+              type="button"
+              onClick={() => deleteProduct(productId)}
+              disabled={isLoading}
+              className="type-label text-muted-foreground hover:text-destructive transition-colors cursor-pointer hidden sm:inline-flex items-center gap-1.5"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>{dict.cart.removeBtn}</span>
+            </button>
+          </div>
+
+          <div className="text-end">
+            <p className="type-price text-lg sm:text-xl">
+              {formatLocalizedPrice(product.price * product.count, locale)}
+            </p>
+            {product.count > 1 && (
+              <p className="type-caption text-muted-foreground tabular-nums">
+                {formatLocalizedPrice(product.price, locale)} {dict.cart.eachSuffix}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </article>
+  )
 }
